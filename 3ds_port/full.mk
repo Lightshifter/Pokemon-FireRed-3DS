@@ -35,7 +35,7 @@ FULL_INCLUDES += -iquote $(abspath $(ROOT)/include/constants) -iquote $(abspath 
 FULLFLAGS := $(filter-out -iquote include -iquote ../include -iquote ../include/constants -iquote ..,$(GAMEFLAGS)) $(FULL_INCLUDES) $(BRIDGE_FLAGS)
 FULLCFLAGS := $(GAME_ARCH) $(filter-out $(ARCH),$(GAMECFLAGS))
 
-ROOT_C_SRCS := $(wildcard $(ROOT)/src/*.c $(ROOT)/src/*/*.c $(ROOT)/src/*/*/*.c)
+ROOT_C_SRCS := $(shell $(PYTHON) -c 'import glob, os; key = lambda p: tuple((0, c) if c in "_." else (1, c) if c.isdigit() else (2, c) for c in os.path.basename(p).lower()); parts = [sorted(glob.glob(g), key=key) for g in ("../src/*.c", "../src/*/*.c", "../src/*/*/*.c")]; print(" ".join(x for part in parts for x in part))')
 # *.inc.c are included by other units, as pokefirered's Makefile skips them.
 ROOT_C_SRCS := $(foreach src,$(ROOT_C_SRCS),$(if $(findstring .inc.c,$(src)),,$(src)))
 # GBA-only programs; 3ds_compat.c provides their entry points. isagbprn.c is
@@ -214,7 +214,7 @@ build/voxel/%.o: src/voxel/%.c Makefile full.mk
 # Native translation unit: libctru headers, no game headers.
 build/ctr_voxel.o: src/voxel/ctr_voxel.c Makefile full.mk
 	@mkdir -p $(dir $@)
-	"$(CC)" $(CPPFLAGS) $(CFLAGS) -Isrc/voxel -MMD -MP -c $< -o $@
+	"$(CC)" $(CPPFLAGS) $(CFLAGS) -Os -Isrc/voxel -MMD -MP -c $< -o $@
 
 # FireRed's building models (scripts/fr_building_specs.py), placed wherever
 # their drawing appears on the maps, in the voxel renderer's VXB7 format.
@@ -294,3 +294,7 @@ map-includes:
 	"$(PYTHON)" $(SCRIPTS)/gen_missing_map_includes.py
 
 -include $(BACKEND_OBJS:.o=.d)
+
+build/3ds_soft_video.o: CFLAGS += -Os
+build/3ds_battery.o: CFLAGS += -Os
+build/3ds_bottom_screen.o: CFLAGS += -Os

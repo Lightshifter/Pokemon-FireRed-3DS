@@ -11,6 +11,7 @@
 #include <string.h>
 #include <3ds.h>
 #include "3ds_platform.h"
+#include "3ds_battery.h"
 
 #define SETTINGS_FILE "settings.txt"
 
@@ -291,13 +292,12 @@ int CtrSettings_Speed(void)
 /* The speed hotkey (L + Y): 1x <-> 2x of the same setting OPTIONS > GAME
  * SPEED and ZR/ZL change, so the menu shows it too. From 3x or 4x it goes
  * back to 1x. Returns the new speed. */
-static unsigned sSpeedToast;
 
 int CtrSettings_ToggleSpeed(void)
 {
     sSpeed = sSpeeds[sSpeed] == 1 ? 1 : 0;
     Save();
-    sSpeedToast = 90;   /* shown frames, about 1.5 s */
+    gLsSpeedToast = 90;   /* shown frames, about 1.5 s */
     CtrLog_Write(CTR_LOG_FS, "settings: speed=%d (hotkey)", sSpeeds[sSpeed]);
     return sSpeeds[sSpeed];
 }
@@ -305,9 +305,9 @@ int CtrSettings_ToggleSpeed(void)
 /* The speed to show after the hotkey, 0 once its time is up. */
 int CtrSettings_SpeedToast(void)
 {
-    if (sSpeedToast == 0)
+    if (gLsSpeedToast == 0)
         return 0;
-    --sSpeedToast;
+    --gLsSpeedToast;
     return sSpeeds[sSpeed];
 }
 

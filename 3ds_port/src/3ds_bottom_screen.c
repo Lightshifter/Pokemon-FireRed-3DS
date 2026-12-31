@@ -10,6 +10,7 @@
 #include <3ds.h>
 #include <string.h>
 #include "3ds_bottom.h"
+#include "3ds_battery.h"
 
 static u16 *Framebuffer(void)
 {
@@ -26,6 +27,7 @@ void CtrBottom_Blit(const uint16_t *canvas, int x0, int x1)
     memcpy(fb + x0 * CTR_BOTTOM_HEIGHT, canvas + x0 * CTR_BOTTOM_HEIGHT,
            (size_t)(x1 - x0) * CTR_BOTTOM_HEIGHT * sizeof(u16));
     GSPGPU_FlushDataCache(fb + x0 * CTR_BOTTOM_HEIGHT, (u32)(x1 - x0) * CTR_BOTTOM_HEIGHT * sizeof(u16));
+    if (x0 < 52) CtrBattery_DrawOnBottom(fb);
 }
 
 void CtrBottom_BlitRect(const uint16_t *canvas, int x0, int y0, int x1, int y1)
@@ -39,6 +41,7 @@ void CtrBottom_BlitRect(const uint16_t *canvas, int x0, int y0, int x1, int y1)
         memcpy(fb + x * CTR_BOTTOM_HEIGHT + first, canvas + x * CTR_BOTTOM_HEIGHT + first,
                (size_t)count * sizeof(u16));
     GSPGPU_FlushDataCache(fb + x0 * CTR_BOTTOM_HEIGHT, (u32)(x1 - x0) * CTR_BOTTOM_HEIGHT * sizeof(u16));
+    if (x0 < 52) CtrBattery_DrawOnBottom(fb);
 }
 
 /*
@@ -82,4 +85,5 @@ void CtrBottom_BlitDim(const uint16_t *canvas, int level)
         }
     }
     GSPGPU_FlushDataCache(fb, (u32)(pixels * sizeof(u16)));
+    if (level > 0) CtrBattery_DrawOnBottom(fb);
 }

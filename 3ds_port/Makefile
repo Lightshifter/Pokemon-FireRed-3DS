@@ -43,7 +43,7 @@ SOURCES := src/main_3ds.c src/3ds_log.c src/3ds_platform.c src/3ds_input.c src/3
 SOURCES += src/3ds_data.c src/3ds_pak.c src/3ds_settings.c src/3ds_prof.c
 # The software presenter (3ds_soft_video.c) stands in for the Emerald port's
 # GPU compositor (3ds_video.c) until the FireRed voxel world needs it.
-SOURCES += src/3ds_soft_video.c src/3ds_video_decode.c src/3ds_bottom_screen.c
+SOURCES += src/3ds_soft_video.c src/3ds_video_decode.c src/3ds_bottom_screen.c src/3ds_battery.c
 LIBS := -lcitro2d -lcitro3d $(LIBS)
 OBJECTS := $(patsubst src/%.c,build/%.o,$(SOURCES))
 GAMEFLAGS := -DPORTABLE -DPLATFORM_3DS -D__3DS__ -DMODERN=1 -DUBFIX -D__INTELLISENSE__

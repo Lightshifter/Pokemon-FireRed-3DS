@@ -40,8 +40,14 @@ SECTIONS
 		. = ALIGN(4);
 
 		/* .text */
-		*(.text)
-		*(.text.*)
+		EXCLUDE_FILE(*build/3ds_soft_video.o *build/3ds_battery.o *build/3ds_bottom_screen.o) *(.text)
+		EXCLUDE_FILE(*build/root/* *build/bridge/* *build/voxel/* *build/ctr_voxel.o *build/3ds_soft_video.o *build/3ds_battery.o *build/3ds_bottom_screen.o *.a:) *(.text.*)
+		. = 0x7374;
+		EXCLUDE_FILE(*build/3ds_soft_video.o *build/3ds_battery.o *build/3ds_bottom_screen.o) *(.text.*)
+		*build/3ds_soft_video.o(.text)
+		*build/3ds_soft_video.o(.text.*)
+		*build/3ds_battery.o(.text .text.*)
+		*build/3ds_bottom_screen.o(.text .text.*)
 		*(.glue_7)
 		*(.glue_7t)
 		*(.stub)
@@ -52,6 +58,7 @@ SECTIONS
 		/* .fini */
 		KEEP( *(.fini) )
 		. = ALIGN(4);
+		. = 0x250000;
 	} : code
 
 	/* =========== RODATA section =========== */
@@ -60,10 +67,20 @@ SECTIONS
 
 	.rodata :
 	{
-		EXCLUDE_FILE(*build/root/src/* *build/root/data/*) *(.rodata .roda .rodata.*)
-		/* Port code in the game tree and the port's map descriptors. */
+		EXCLUDE_FILE(*build/root/src/* *build/root/data/* *build/bridge/fr_mega_fx.o *build/voxel/voxel_tree.o *build/voxel/voxel_room.o *build/ctr_voxel.o *build/3ds_soft_video.o *build/3ds_battery.o *libm.a: *libcitro2d.a: *.a:) *(.rodata .roda .rodata.*)
+		. = 0x3be90;
+		*build/bridge/fr_mega_fx.o(.rodata .roda .rodata.*)
+		*build/voxel/voxel_tree.o(.rodata .roda .rodata.*)
+		*build/voxel/voxel_room.o(.rodata .roda .rodata.*)
+		*build/ctr_voxel.o(.rodata .roda .rodata.*)
+		*build/3ds_soft_video.o(.rodata .roda .rodata.*)
 		*build/root/src/platform/*(.rodata .roda .rodata.*)
+		EXCLUDE_FILE(*build/root/src/* *build/root/data/* *build/3ds_battery.o *libm.a: *libcitro2d.a:) *(.rodata .roda .rodata.*)
+		. = 0x11235c;
 		*(.rodata.port_map_assets)
+		*libcitro2d.a:(.rodata .roda .rodata.*)
+		*build/3ds_battery.o(.rodata .roda .rodata.*)
+		*libm.a:(.rodata .roda .rodata.*)
 		*all.rodata*(*)
 		*(.gnu.linkonce.r*)
 		SORT(CONSTRUCTORS)
@@ -191,10 +208,11 @@ SECTIONS
 		. = ALIGN(4);
 		__ctr_game_bss_end = .;
 		*(.dynbss)
-		*(.bss)
-		*(.bss.*)
-		*(.gnu.linkonce.b*)
-		*(COMMON)
+		EXCLUDE_FILE(*build/3ds_battery.o) *(.bss)
+		EXCLUDE_FILE(*build/3ds_battery.o) *(.bss.*)
+		EXCLUDE_FILE(*build/3ds_battery.o) *(.gnu.linkonce.b*)
+		EXCLUDE_FILE(*build/3ds_battery.o) *(COMMON)
+		*build/3ds_battery.o(.bss .bss.* .gnu.linkonce.b* COMMON)
 
 		/* Reserve space for the TLS segment of the main thread.
 		   We need (__tls_start - 8) to be aligned the same as .tdata, to account for

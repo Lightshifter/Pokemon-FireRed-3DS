@@ -22,6 +22,10 @@
 
 #include "3ds_log.h"
 #include "3ds_platform.h"
+#include "3ds_battery.h"
+#define sTopRight (*(C3D_RenderTarget **)&gLsTopRight)
+#define sStereo gLsStereo
+#define sVoxelStereo gLsVoxelStereo
 #include "3ds_softvideo.h"
 #include "3ds_video.h"
 #include "voxel/ctr_voxel.h"
@@ -149,8 +153,6 @@ static C3D_RenderTarget *sTop;
 /* Stereoscopic 3D (Lightshifter): the right eye's target, made once and drawn
  * only while the 3D slider is up in the 3D world. sVoxelStereo: the world may
  * be drawn per eye - a New 3DS by default, forced by -DCTR_VOXEL_STEREO=1/0. */
-static C3D_RenderTarget *sTopRight;
-static bool sStereo, sVoxelStereo;
 static C3D_Tex sFrameTex;
 static Tex3DS_SubTexture sFrameSub;
 static uint16_t *sLinear;
@@ -622,6 +624,7 @@ static void Blit(uint16_t *fb)
 
 void CtrVideo_Present(void)
 {
+    CtrBattery_Tick();
 #if CTR_GPU_PRESENT
     GpuPresent();
     return;

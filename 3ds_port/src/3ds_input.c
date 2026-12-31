@@ -1,6 +1,7 @@
 #include <3ds.h>
 #include <string.h>
 #include "3ds_platform.h"
+#include "3ds_battery.h"
 
 static CtrInput sInput;
 
@@ -27,15 +28,14 @@ void CtrInput_Scan(void)
         CtrSettings_StepSpeed(-1, false);
     /* L + Y toggles 1x <-> 2x. Y alone stays the registered item (SELECT),
      * so a Y pressed while L is held is kept from the game until released. */
-    static bool swallowY;
     if ((down & KEY_Y) && (raw & KEY_L))
     {
         CtrSettings_ToggleSpeed();
-        swallowY = true;
+        gLsSwallowY = true;
     }
     if (!(raw & KEY_Y))
-        swallowY = false;
-    if (swallowY)
+        gLsSwallowY = false;
+    if (gLsSwallowY)
         raw &= ~(uint32_t)KEY_Y;
     for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i)
         if (raw & keys[i])
