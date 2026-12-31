@@ -10,6 +10,7 @@ void *gLsTopRight;
 bool gLsStereo;
 bool gLsVoxelStereo;
 bool gLsSwallowY;
+int gLsPlayerVertexCount;
 
 #define BATTERY_POLL_INTERVAL_MS 30000u
 #define BADGE_X 4

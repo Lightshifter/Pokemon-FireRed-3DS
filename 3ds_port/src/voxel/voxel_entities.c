@@ -568,9 +568,149 @@ static float ModelPush(float cx, float cz, float halfW)
  * the ground; a field effect that belongs to an object is drawn in that
  * object's place, moved from it as it is on the GBA screen.
  */
+
+/*
+ * Stereo volume for a standing card. The card stays a flat picture when the
+ * 3D slider is down. While the stereo pair is drawn, the card is a grid:
+ * pixels inside the outline are moved towards the camera (a pillow, from the
+ * distance to the nearest transparent pixel), and the top is leaned towards
+ * the camera while the bottom edge stays put, so the feet stay on the shadow.
+ * Both eyes see the same mesh, each from its own camera.
+ */
+#define VOXEL_SPRITE_PILLOW 0.28f   /* tiles towards the camera at the fullest interior */
+#define VOXEL_SPRITE_LEAN   0.22f   /* tiles towards the camera at the top edge */
+#define VOXEL_SPRITE_GRID   2       /* source pixels per grid cell */
+
+extern float CtrVoxel_StereoAmount(void);
+extern int gLsPlayerVertexCount;
+
+static uint8_t sPillowDist[64 * 64];
+
+static void BuildPillow(const uint16_t *atlas, unsigned baseX, unsigned baseY, int width, int rows)
+{
+    const int W = width, H = rows;
+    for (int y = 0; y < H; ++y)
+    {
+        for (int x = 0; x < W; ++x)
+        {
+            uint16_t texel = atlas[CtrVideo_Texel(baseX + (unsigned)x, baseY + (unsigned)y, VOXEL_SPRITE_ATLAS_DIM)];
+            int edge = (x == 0 || y == 0 || x == W - 1 || y == H - 1);
+            sPillowDist[y * 64 + x] = ((texel & 1) && !edge) ? 255 : 0;
+        }
+    }
+    for (int y = 0; y < H; ++y)
+    {
+        for (int x = 0; x < W; ++x)
+        {
+            int d = sPillowDist[y * 64 + x];
+            if (d == 0)
+                continue;
+            if (x > 0 && sPillowDist[y * 64 + x - 1] + 3 < d) d = sPillowDist[y * 64 + x - 1] + 3;
+            if (y > 0 && sPillowDist[(y - 1) * 64 + x] + 3 < d) d = sPillowDist[(y - 1) * 64 + x] + 3;
+            if (x > 0 && y > 0 && sPillowDist[(y - 1) * 64 + x - 1] + 4 < d) d = sPillowDist[(y - 1) * 64 + x - 1] + 4;
+            if (x + 1 < W && y > 0 && sPillowDist[(y - 1) * 64 + x + 1] + 4 < d) d = sPillowDist[(y - 1) * 64 + x + 1] + 4;
+            sPillowDist[y * 64 + x] = (uint8_t)d;
+        }
+    }
+    for (int y = H - 1; y >= 0; --y)
+    {
+        for (int x = W - 1; x >= 0; --x)
+        {
+            int d = sPillowDist[y * 64 + x];
+            if (x + 1 < W && sPillowDist[y * 64 + x + 1] + 3 < d) d = sPillowDist[y * 64 + x + 1] + 3;
+            if (y + 1 < H && sPillowDist[(y + 1) * 64 + x] + 3 < d) d = sPillowDist[(y + 1) * 64 + x] + 3;
+            if (x + 1 < W && y + 1 < H && sPillowDist[(y + 1) * 64 + x + 1] + 4 < d) d = sPillowDist[(y + 1) * 64 + x + 1] + 4;
+            if (x > 0 && y + 1 < H && sPillowDist[(y + 1) * 64 + x - 1] + 4 < d) d = sPillowDist[(y + 1) * 64 + x - 1] + 4;
+            sPillowDist[y * 64 + x] = (uint8_t)d;
+        }
+    }
+}
+
+static int PillowAtVertex(int px, int py, int width, int rows)
+{
+    int best = 255;
+    int seen = 0;
+    for (int oy = -1; oy <= 0; ++oy)
+    {
+        for (int ox = -1; ox <= 0; ++ox)
+        {
+            int x = px + ox, y = py + oy;
+            if (x < 0 || y < 0 || x >= width || y >= rows)
+                return 0;
+            seen = 1;
+            if (sPillowDist[y * 64 + x] < best)
+                best = sPillowDist[y * 64 + x];
+        }
+    }
+    return seen ? best : 0;
+}
+
+static void EmitCardGrid(VoxelBuilder *builder, const uint16_t *atlas,
+                         unsigned baseX, unsigned baseY, int width, int rows,
+                         float ax, float az, float bx, float bz,
+                         float lift, float height,
+                         float u0, float u1, float vTop, float vBottom,
+                         float towardX, float towardZ, float shade)
+{
+    int nx, ny, maxd = 1;
+    if (atlas == NULL || CtrVoxel_StereoAmount() <= 0.0f || width < 2 || rows < 2 || width > 64 || rows > 64)
+    {
+        VoxelBuilder_Quad(builder,
+            &(VoxelVertex){ax, lift,          az, u0, vBottom, shade},
+            &(VoxelVertex){bx, lift,          bz, u1, vBottom, shade},
+            &(VoxelVertex){bx, lift + height, bz, u1, vTop, shade},
+            &(VoxelVertex){ax, lift + height, az, u0, vTop, shade});
+        return;
+    }
+    BuildPillow(atlas, baseX, baseY, width, rows);
+    for (int i = 0; i < width * rows; ++i)
+        if (sPillowDist[i] > maxd && sPillowDist[i] < 255)
+            maxd = sPillowDist[i];
+    nx = (width + VOXEL_SPRITE_GRID - 1) / VOXEL_SPRITE_GRID;
+    ny = (rows + VOXEL_SPRITE_GRID - 1) / VOXEL_SPRITE_GRID;
+
+    for (int j = 0; j < ny; ++j)
+    {
+        int py0 = j * VOXEL_SPRITE_GRID;
+        int py1 = py0 + VOXEL_SPRITE_GRID;
+        if (py1 > rows) py1 = rows;
+        for (int i = 0; i < nx; ++i)
+        {
+            int px0 = i * VOXEL_SPRITE_GRID;
+            int px1 = px0 + VOXEL_SPRITE_GRID;
+            VoxelVertex q[4];
+            int cx[4], cy[4];
+            if (px1 > width) px1 = width;
+            cx[0] = px0; cy[0] = py1;
+            cx[1] = px1; cy[1] = py1;
+            cx[2] = px1; cy[2] = py0;
+            cx[3] = px0; cy[3] = py0;
+            for (int k = 0; k < 4; ++k)
+            {
+                float fx = (float)cx[k] / (float)width;
+                float fy = (float)cy[k] / (float)rows;
+                float pillow = (float)PillowAtVertex(cx[k], cy[k], width, rows) / (float)maxd;
+                float lean = 1.0f - fy;
+                float push;
+                if (pillow > 1.0f) pillow = 1.0f;
+                pillow = sqrtf(pillow);
+                push = pillow * VOXEL_SPRITE_PILLOW + lean * VOXEL_SPRITE_LEAN;
+                q[k].x = ax + (bx - ax) * fx + towardX * push;
+                q[k].z = az + (bz - az) * fx + towardZ * push;
+                q[k].y = lift + height * (1.0f - fy);
+                q[k].u = u0 + (u1 - u0) * fx;
+                q[k].v = vTop + (vBottom - vTop) * fy;
+                q[k].shade = shade;
+            }
+            VoxelBuilder_Quad(builder, &q[0], &q[1], &q[2], &q[3]);
+        }
+    }
+}
+
 static void EmitBillboard(VoxelBuilder *builder, const VoxelSpriteSlot *slot, unsigned index,
                           float cx, float cz, float offX, float offZ, float rise,
-                          float rightX, float rightZ, float stretch, float shade)
+                          float rightX, float rightZ, float stretch, float shade,
+                          const uint16_t *atlas, float towardX, float towardZ)
 {
     unsigned baseX = (index % VOXEL_SPRITE_COLUMNS) * VOXEL_SPRITE_SLOT_DIM;
     unsigned baseY = (index / VOXEL_SPRITE_COLUMNS) * VOXEL_SPRITE_SLOT_DIM;
@@ -598,11 +738,9 @@ static void EmitBillboard(VoxelBuilder *builder, const VoxelSpriteSlot *slot, un
     float ax = px - rightX * halfW, az = pz - rightZ * halfW;
     float bx = px + rightX * halfW, bz = pz + rightZ * halfW;
 
-    VoxelBuilder_Quad(builder,
-        &(VoxelVertex){ax, lift,          az, u0, v1, shade},
-        &(VoxelVertex){bx, lift,          bz, u1, v1, shade},
-        &(VoxelVertex){bx, lift + height, bz, u1, v0, shade},
-        &(VoxelVertex){ax, lift + height, az, u0, v0, shade});
+    EmitCardGrid(builder, atlas, baseX, baseY, slot->width, rows,
+                 ax, az, bx, bz, lift, height, u0, u1, v0, v1,
+                 towardX, towardZ, shade);
 }
 
 /*
@@ -1077,7 +1215,8 @@ static int EffectOwner(const struct Sprite *sprite, const VoxelObjectCard *objec
  * a big one's picture at half resolution (scale 2) on a card of its size. */
 static void EmitMysteryDungeonCard(VoxelBuilder *builder, float x, float z, int dx, int dy, int w, int h,
                                    int foot, int scale, unsigned cellX, unsigned cellY,
-                                   float rightX, float rightZ, float stretch, const VoxelDoor *door)
+                                   float rightX, float rightZ, float stretch, const VoxelDoor *door,
+                                   const uint16_t *atlas, float towardX, float towardZ)
 {
     float cx = x + 0.5f, cz = z + 0.5f;
     float u0 = cellX / (float)VOXEL_SPRITE_ATLAS_DIM;
@@ -1109,18 +1248,20 @@ static void EmitMysteryDungeonCard(VoxelBuilder *builder, float x, float z, int 
     px = cx + rightX * centre - rightZ * along;
     pz = cz + rightZ * centre + shift + rightX * along;
     bottom = lift + push - below;
-    VoxelBuilder_Quad(builder,
-        &(VoxelVertex){px - rightX * halfW, bottom,          pz - rightZ * halfW, u0, v1, shade * dusk},
-        &(VoxelVertex){px + rightX * halfW, bottom,          pz + rightZ * halfW, u1, v1, shade * dusk},
-        &(VoxelVertex){px + rightX * halfW, bottom + height, pz + rightZ * halfW, u1, v0, shade * dusk},
-        &(VoxelVertex){px - rightX * halfW, bottom + height, pz - rightZ * halfW, u0, v0, shade * dusk});
+    EmitCardGrid(builder, atlas, cellX, cellY, w, h,
+                 px - rightX * halfW, pz - rightZ * halfW,
+                 px + rightX * halfW, pz + rightZ * halfW,
+                 bottom, height, u0, u1, v0, v1,
+                 towardX, towardZ, shade * dusk);
 }
 
 static void EmitFollower(VoxelBuilder *builder, const VoxelFollowerCard *f,
-                         float rightX, float rightZ, float stretch, const VoxelDoor *door)
+                         float rightX, float rightZ, float stretch, const VoxelDoor *door,
+                         const uint16_t *atlas, float towardX, float towardZ)
 {
     EmitMysteryDungeonCard(builder, f->x, f->z, f->dx, f->dy, f->w, f->h, f->foot, 1,
-                           VOXEL_FOLLOWER_CELL_X, VOXEL_FOLLOWER_CELL_Y, rightX, rightZ, stretch, door);
+                           VOXEL_FOLLOWER_CELL_X, VOXEL_FOLLOWER_CELL_Y, rightX, rightZ, stretch, door,
+                           atlas, towardX, towardZ);
 }
 
 unsigned VoxelEntities_Emit(VoxelBuilder *builder, uint16_t *atlas, const VoxelCamera *camera,
@@ -1374,9 +1515,13 @@ unsigned VoxelEntities_Emit(VoxelBuilder *builder, uint16_t *atlas, const VoxelC
                            rightX, rightZ, stretch);
         unsigned first = builder->count;
         EmitBillboard(builder, &sSlots[i], i, card->worldX + 0.5f, card->worldZ + 0.5f,
-                      0.0f, card->standZ, rise, rightX, rightZ, stretch, card->shade * dusk);
-        if (i == gPlayerAvatar.objectEventId && builder->count == first + 6)
+                      0.0f, card->standZ, rise, rightX, rightZ, stretch, card->shade * dusk,
+                      atlas, towardX, towardZ);
+        if (i == gPlayerAvatar.objectEventId && builder->count > first)
+        {
             sPlayerVertexFirst = (int)first;
+            gLsPlayerVertexCount = (int)(builder->count - first);
+        }
     }
     {
         VoxelFollowerCard follower;
@@ -1385,7 +1530,7 @@ unsigned VoxelEntities_Emit(VoxelBuilder *builder, uint16_t *atlas, const VoxelC
          * its world is built, nor where the player is not drawn */
         if (gPlayerAvatar.objectEventId < VOXEL_SPRITE_SLOTS && objects[gPlayerAvatar.objectEventId].drawn
          && VoxelFollower_Update(atlas, camera->yaw, &follower))
-            EmitFollower(builder, &follower, rightX, rightZ, stretch, &door);
+            EmitFollower(builder, &follower, rightX, rightZ, stretch, &door, atlas, towardX, towardZ);
     }
     for (int w = 0; w < wildCount; ++w)
     {
@@ -1394,7 +1539,8 @@ unsigned VoxelEntities_Emit(VoxelBuilder *builder, uint16_t *atlas, const VoxelC
         if (fabsf(c->x - camera->targetX) > 24.0f || fabsf(c->z - camera->targetZ) > 24.0f)
             continue;
         EmitMysteryDungeonCard(builder, c->x, c->z, c->dx, c->dy, c->w, c->h, c->foot, c->scale,
-                               c->cellX, c->cellY, rightX, rightZ, stretch, &door);
+                               c->cellX, c->cellY, rightX, rightZ, stretch, &door,
+                               atlas, towardX, towardZ);
     }
 
     for (unsigned e = 0; e < effectCount; ++e)
@@ -1445,7 +1591,8 @@ unsigned VoxelEntities_Emit(VoxelBuilder *builder, uint16_t *atlas, const VoxelC
             EmitBillboard(builder, &sSlots[effect->slot], effect->slot,
                           object->worldX + 0.5f, object->worldZ + 0.5f,
                           rightX * along + towardX * depth, rightZ * along + towardZ * depth,
-                          rise, rightX, rightZ, stretch, object->shade);
+                          rise, rightX, rightZ, stretch, object->shade,
+                          atlas, towardX, towardZ);
             continue;
         }
         /* On its own: placed from the player, whose feet are on the centre of
@@ -1495,7 +1642,8 @@ unsigned VoxelEntities_Emit(VoxelBuilder *builder, uint16_t *atlas, const VoxelC
             if (fabsf(cx - camera->targetX) > 24.0f || fabsf(cz - camera->targetZ) > 24.0f)
                 continue;
             EmitBillboard(builder, &sSlots[effect->slot], effect->slot, cx, cz, 0.0f, 0.0f,
-                          -sprite->y2 * pixel, rightX, rightZ, stretch, reference->shade);
+                          -sprite->y2 * pixel, rightX, rightZ, stretch, reference->shade,
+                          atlas, towardX, towardZ);
         }
     }
     return updates;

@@ -42,6 +42,7 @@
 #include "voxel_battle.h"
 #include "voxel_camera.h"
 #include "voxel_entities.h"
+extern int gLsPlayerVertexCount;
 #include "voxel_regions.h"
 #include "voxel_mesh_builder.h"
 #include "voxel_world.h"
@@ -132,7 +133,7 @@ typedef struct
  * each, rounded up. Without the reserve a dense town would leave the player
  * undrawn, which is a far worse failure than a missing wall.
  */
-#define VOXEL_SPRITE_RESERVE 128u
+#define VOXEL_SPRITE_RESERVE 49152u
 #define VOXEL_REFLECTION_RESERVE (VOXEL_SPRITE_SLOTS * VOXEL_REFLECTION_VERTICES)
 #define VOXEL_DYNAMIC_VERTICES (VOXEL_SPRITE_RESERVE + VOXEL_SHADOW_RESERVE + VOXEL_REFLECTION_RESERVE)
 #define VOXEL_SHADOW_FIRST VOXEL_SPRITE_RESERVE
@@ -714,6 +715,8 @@ static void FitToLogicalSurface(C3D_Mtx *mtx);
 static float sStereoSlider;
 static int sDrawEye = -1;
 static float StereoIod(float *screen);
+
+float CtrVoxel_StereoAmount(void) { return sStereoSlider; }
 
 void CtrVoxel_SetStereo(float slider)
 {
@@ -6362,7 +6365,7 @@ void CtrVoxel_Draw(C3D_RenderTarget *target, int eye)
             C3D_TexEnvFunc(env, C3D_Alpha, GPU_MODULATE);
             C3D_TexEnvScale(env, C3D_RGB, GPU_TEVSCALE_1);
             C3D_TexEnvColor(env, 0xA0D8E8F0u);
-            C3D_DrawArrays(GPU_TRIANGLES, playerFirst, 6);
+            C3D_DrawArrays(GPU_TRIANGLES, playerFirst, gLsPlayerVertexCount > 0 ? gLsPlayerVertexCount : 6);
             C3D_ColorLogicOp(GPU_LOGICOP_COPY);
             C3D_DepthTest(true, GPU_GREATER, GPU_WRITE_ALL);
             /* DrawArrays consumed the dirty flag. Reacquire the environment
