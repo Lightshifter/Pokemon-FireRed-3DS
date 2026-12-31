@@ -578,7 +578,6 @@ static float ModelPush(float cx, float cz, float halfW)
  * Both eyes see the same mesh, each from its own camera.
  */
 #define VOXEL_SPRITE_PILLOW 0.45f   /* tiles towards the camera at the fullest interior */
-#define VOXEL_SPRITE_LEAN   0.30f   /* tiles towards the camera at the top edge */
 #define VOXEL_SPRITE_GRID   4       /* source pixels per grid cell */
 #define VOXEL_SPRITE_BIAS   0.06f   /* tiles the whole card sits towards the camera */
 
@@ -586,6 +585,7 @@ extern float CtrVoxel_StereoAmount(void);
 extern int gLsPlayerVertexCount;
 
 static uint8_t sPillowDist[64 * 64];
+static float sSpritePushCap;
 static uint8_t sPillowCache[16][64 * 64];
 static uint32_t sPillowHash[16];
 static unsigned short sPillowKey[16];
@@ -682,6 +682,7 @@ static int PillowAtVertex(int px, int py, int width, int rows)
     return seen ? best : 0;
 }
 
+
 static void EmitCardGrid(VoxelBuilder *builder, const uint16_t *atlas,
                          unsigned baseX, unsigned baseY, int width, int rows,
                          float ax, float az, float bx, float bz,
@@ -744,11 +745,11 @@ static void EmitCardGrid(VoxelBuilder *builder, const uint16_t *atlas,
                 float fx = (float)cx[k] / (float)width;
                 float fy = (float)cy[k] / (float)rows;
                 float pillow = (float)PillowAtVertex(cx[k], cy[k], width, rows) / (float)maxd;
-                float lean = 1.0f - fy;
                 float push;
                 if (pillow > 1.0f) pillow = 1.0f;
                 pillow = sqrtf(pillow);
-                push = VOXEL_SPRITE_BIAS + pillow * VOXEL_SPRITE_PILLOW + lean * VOXEL_SPRITE_LEAN;
+                push = VOXEL_SPRITE_BIAS + pillow * VOXEL_SPRITE_PILLOW;
+                if (push > sSpritePushCap) push = sSpritePushCap;
                 q[k].x = ax + (bx - ax) * fx + towardX * push;
                 q[k].z = az + (bz - az) * fx + towardZ * push;
                 q[k].y = lift + height * (1.0f - fy);
@@ -1163,6 +1164,16 @@ typedef struct
     bool outdoor;            /* casts a shadow */
 } VoxelObjectCard;
 
+static float SpritePushCap(float x, float z, float px, float pz, float towardX, float towardZ)
+{
+    float gap = (px - x) * towardX + (pz - z) * towardZ;
+    if (gap <= 0.02f)
+        return 100.0f;
+    gap -= 0.04f;
+    return gap < 0.0f ? 0.0f : gap;
+}
+
+
 typedef struct
 {
     const struct Sprite *sprite;
@@ -1332,6 +1343,7 @@ static void EmitFollower(VoxelBuilder *builder, const VoxelFollowerCard *f,
 unsigned VoxelEntities_Emit(VoxelBuilder *builder, uint16_t *atlas, const VoxelCamera *camera,
                             VoxelBuilder *shadows, VoxelBuilder *reflections)
 {
+    sSpritePushCap = 100.0f;
     /* The billboards turn about the vertical axis to face the camera. With the
      * default yaw of 0 this is (1,0,0), the same plane the reference uses.
      * The card stands upright and the camera looks down on it, so on screen
@@ -1595,7 +1607,13 @@ unsigned VoxelEntities_Emit(VoxelBuilder *builder, uint16_t *atlas, const VoxelC
          * its world is built, nor where the player is not drawn */
         if (gPlayerAvatar.objectEventId < VOXEL_SPRITE_SLOTS && objects[gPlayerAvatar.objectEventId].drawn
          && VoxelFollower_Update(atlas, camera->yaw, &follower))
+        {
+            sSpritePushCap = SpritePushCap(follower.x + 0.5f, follower.z + 0.5f,
+                objects[gPlayerAvatar.objectEventId].worldX + 0.5f,
+                objects[gPlayerAvatar.objectEventId].worldZ + 0.5f, towardX, towardZ);
             EmitFollower(builder, &follower, rightX, rightZ, stretch, &door, atlas, towardX, towardZ);
+            sSpritePushCap = 100.0f;
+        }
     }
     for (int w = 0; w < wildCount; ++w)
     {
