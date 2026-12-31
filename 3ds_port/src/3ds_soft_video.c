@@ -146,6 +146,11 @@ static void PlacePicture(void)
     sPicX = wide ? 0.0f : (float)OUT_X;
 }
 static C3D_RenderTarget *sTop;
+/* Stereoscopic 3D (Lightshifter): the right eye's target, made once and drawn
+ * only while the 3D slider is up in the 3D world. sVoxelStereo: the world may
+ * be drawn per eye - a New 3DS by default, forced by -DCTR_VOXEL_STEREO=1/0. */
+static C3D_RenderTarget *sTopRight;
+static bool sStereo, sVoxelStereo;
 static C3D_Tex sFrameTex;
 static Tex3DS_SubTexture sFrameSub;
 static uint16_t *sLinear;
@@ -186,6 +191,20 @@ static bool GpuInit(void)
         return false;
     C2D_Prepare();
     sTop = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
+    sTopRight = C2D_CreateScreenTarget(GFX_TOP, GFX_RIGHT);
+    if (!sTopRight) CtrLog_Write(CTR_LOG_VIDEO, "no right eye target: 3D disabled");
+    {
+        bool newModel = false;
+
+        if (R_FAILED(APT_CheckNew3DS(&newModel))) newModel = false;
+#ifdef CTR_VOXEL_STEREO
+        sVoxelStereo = CTR_VOXEL_STEREO != 0;
+#else
+        sVoxelStereo = newModel;
+#endif
+        CtrLog_Write(CTR_LOG_VIDEO, "voxel 3D %s (%s 3DS)", sVoxelStereo ? "on" : "off",
+                     newModel ? "New" : "Old");
+    }
     sLinear = linearAlloc(TEX_DIM * TEX_DIM * sizeof(uint16_t));
     if (sTop == NULL || sLinear == NULL || !C3D_TexInit(&sFrameTex, TEX_DIM, TEX_DIM, GPU_RGB565))
         return false;
@@ -361,6 +380,28 @@ static void BannerEdges(void)
 }
 #endif
 
+/*
+ * The speed hotkey's indicator (L + Y): "1x" or "2x" in the top right corner
+ * for a moment, 3x4 pixel digits drawn at 3x, the same in both eyes.
+ */
+static void DrawSpeedToast(C3D_RenderTarget *target, int speed)
+{
+    static const char *const digits[5] = { NULL, "111010010010111", "111001111100111",
+                                          "111001111001111", "101101111001001" };
+    static const char xGlyph[] = "000101010010101";
+    const char *glyphs[2] = { digits[speed >= 1 && speed <= 4 ? speed : 1], xGlyph };
+    const float px = 3.0f, x0 = TOP_WIDTH - 2 * 4 * px - 12.0f, y0 = 6.0f;
+
+    C2D_SceneBegin(target);
+    C2D_DrawRectSolid(x0 - 4.0f, y0 - 4.0f, 0.9f, 2 * 4 * px + 8.0f - px, 5 * px + 8.0f,
+                      C2D_Color32(0, 0, 0, 170));
+    for (int g = 0; g < 2; ++g)
+        for (int p = 0; p < 15; ++p)
+            if (glyphs[g][p] == '1')
+                C2D_DrawRectSolid(x0 + g * 4 * px + (p % 3) * px, y0 + (p / 3) * px, 0.9f, px, px,
+                                  C2D_Color32(255, 255, 255, 255));
+}
+
 static void GpuPresent(void)
 {
     uint64_t start = svcGetSystemTick(), drawStart, beginTick;
@@ -425,6 +466,17 @@ static void GpuPresent(void)
 #if CTR_VOXEL_ENABLED
     /* The world's chunks and atlas may not be ready yet (a new map): the 2D
      * picture stands in until they are. */
+    /* Stereoscopic 3D: the 3D world drawn once per eye while the slider is
+     * up (held menus keep the last frame, flat). Set before the update,
+     * which cuts the frustum the chunks are picked by. */
+#ifdef CTR_FORCE_SLIDER
+    float slider = CTR_FORCE_SLIDER;
+#else
+    float slider = osGet3DSliderState();
+#endif
+    bool stereo = sVoxelStereo && voxel && !sHold && sTopRight != NULL && slider > 0.02f;
+
+    CtrVoxel_SetStereo(stereo ? slider : 0.0f);
     if (voxel && !CtrVoxel_Update())
     {
         voxel = false;
@@ -434,6 +486,12 @@ static void GpuPresent(void)
         warming = warmingUp || !sFrameDrawn;
         if (sFrame && !warming)
             GpuUpload();
+    }
+    stereo = stereo && voxel;
+    if (stereo != sStereo)
+    {
+        gfxSet3D(stereo);
+        sStereo = stereo;
     }
     {
         static unsigned warmFrames;
@@ -463,33 +521,45 @@ static void GpuPresent(void)
     {
         C2D_Image world = { &sSurface, &sLogicalSub };
 
-        C2D_TargetClear(sLogical, CtrVoxel_ClearColour());
-        CtrVoxel_Draw(sLogical, 0.0f);
-        if (sClean)
+        /* One pass from the middle camera, or one per eye of the stereo pair. */
+        for (int eye = 0; eye < (stereo ? 2 : 1); ++eye)
         {
-            sSurfaceClean = true;
-            memcpy(sLastUi, sUi, sizeof(sLastUi));
-        }
-        /* The world leaves its own shader and state bound, and indoors a
-         * blend and fragment mode under which the UI's see-through pixels
-         * came out black: back to plain alpha blending. */
-        C2D_Prepare();
-        C3D_FragOpMode(GPU_FRAGOPMODE_GL);
-        C3D_StencilTest(false, GPU_ALWAYS, 0, 0, 0);
-        C3D_AlphaTest(true, GPU_GREATER, 0);
-        C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA,
-                       GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA);
-        C2D_SceneBegin(sTop);
-        C2D_DrawImageAt(world, 0.0f, 0.0f, 0.4f, NULL, 1.0f, 1.0f);
-        if (sBattle.on && CtrVoxel_InBattle() && !sBattle.sliding)
-            BattleShadows();
+            C3D_RenderTarget *target = eye ? sTopRight : sTop;
+
+            C2D_TargetClear(sLogical, CtrVoxel_ClearColour());
+            CtrVoxel_Draw(sLogical, stereo ? eye : -1);
+            if (eye == 0 && sClean)
+            {
+                sSurfaceClean = true;
+                memcpy(sLastUi, sUi, sizeof(sLastUi));
+            }
+            /* The world leaves its own shader and state bound, and indoors a
+             * blend and fragment mode under which the UI's see-through pixels
+             * came out black: back to plain alpha blending. */
+            C2D_Prepare();
+            C3D_FragOpMode(GPU_FRAGOPMODE_GL);
+            C3D_StencilTest(false, GPU_ALWAYS, 0, 0, 0);
+            C3D_AlphaTest(true, GPU_GREATER, 0);
+            C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA,
+                           GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA);
+            if (eye)
+                C2D_TargetClear(target, C2D_Color32(0, 0, 0, 255));
+            C2D_SceneBegin(target);
+            C2D_DrawImageAt(world, 0.0f, 0.0f, 0.4f, NULL, 1.0f, 1.0f);
+            if (sBattle.on && CtrVoxel_InBattle() && !sBattle.sliding)
+                BattleShadows();
 #ifndef CTR_NO_UI_OVERLAY
-        C2D_DrawImageAt(ui, sPicX, 0.0f, 0.5f, NULL, sPicScaleX / UP, DRAW_SCALE);
-        if (sBanner)
-            BannerEdges();
+            /* The game's own picture - text boxes, menus, battle sprites -
+             * the same in both eyes, on the glass. */
+            C2D_DrawImageAt(ui, sPicX, 0.0f, 0.5f, NULL, sPicScaleX / UP, DRAW_SCALE);
+            if (sBanner)
+                BannerEdges();
 #else
-        (void)ui;
+            (void)ui;
 #endif
+            if (stereo)
+                C3D_FrameSplit(0);
+        }
     }
     else if (warming)
     {
@@ -512,6 +582,17 @@ static void GpuPresent(void)
             sHoldValid = false;
         C2D_SceneBegin(sTop);
         C2D_DrawImageAt(image, sPicX, 0.0f, 0.5f, NULL, sPicScaleX / UP, DRAW_SCALE);
+    }
+    {
+        int toast = CtrSettings_SpeedToast();
+
+        if (toast > 0)
+        {
+            C2D_Prepare();
+            DrawSpeedToast(sTop, toast);
+            if (sStereo && sTopRight)
+                DrawSpeedToast(sTopRight, toast);
+        }
     }
     C3D_FrameEnd(0);
     /* the 2D picture went unseen: the game side needs not draw the next */

@@ -288,6 +288,29 @@ int CtrSettings_Speed(void)
 }
 
 /* The OPTIONS cell wraps round like the others; ZR and ZL stop at the ends. */
+/* The speed hotkey (L + Y): 1x <-> 2x of the same setting OPTIONS > GAME
+ * SPEED and ZR/ZL change, so the menu shows it too. From 3x or 4x it goes
+ * back to 1x. Returns the new speed. */
+static unsigned sSpeedToast;
+
+int CtrSettings_ToggleSpeed(void)
+{
+    sSpeed = sSpeeds[sSpeed] == 1 ? 1 : 0;
+    Save();
+    sSpeedToast = 90;   /* shown frames, about 1.5 s */
+    CtrLog_Write(CTR_LOG_FS, "settings: speed=%d (hotkey)", sSpeeds[sSpeed]);
+    return sSpeeds[sSpeed];
+}
+
+/* The speed to show after the hotkey, 0 once its time is up. */
+int CtrSettings_SpeedToast(void)
+{
+    if (sSpeedToast == 0)
+        return 0;
+    --sSpeedToast;
+    return sSpeeds[sSpeed];
+}
+
 void CtrSettings_StepSpeed(int direction, bool wrap)
 {
     int next = sSpeed + (direction < 0 ? -1 : 1);

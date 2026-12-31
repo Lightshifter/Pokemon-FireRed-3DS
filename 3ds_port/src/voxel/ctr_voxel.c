@@ -696,11 +696,77 @@ static float sLeadX, sLeadZ;
  * surface (FitToLogicalSurface), which the frustum must not see. */
 static void FitToLogicalSurface(C3D_Mtx *mtx);
 
-static void CameraMatrices(C3D_Mtx *projection, C3D_Mtx *view, bool fit)
+/*
+ * Stereoscopy, for the 3D slider (Emerald 3DS, pull request #67, adapted).
+ * The world is drawn once per eye (CtrVoxel_Draw with eye 0 and 1), each
+ * from a camera moved half the interocular distance sideways with the
+ * asymmetric frustum of a stereo pair: roofs, trees, sprites, shadows and
+ * reflections each come out at their own depth. At the slider's full travel
+ * the far distance separates by VOXEL_STEREO_FAR_PX in each eye, and the
+ * plane of zero parallax stands VOXEL_STEREO_FOCUS of the way from the
+ * camera to the player, so the player is just behind the glass.
+ */
+#define VOXEL_STEREO_FAR_PX 7.0f
+#define VOXEL_STEREO_FOCUS 0.85f
+/* The frustum the chunks are picked by is widened by this many times the
+ * pair's parallax of the far distance, so an eye sees past the middle edge. */
+#define VOXEL_STEREO_CULL_SLACK 4.0f
+static float sStereoSlider;
+static int sDrawEye = -1;
+static float StereoIod(float *screen);
+
+void CtrVoxel_SetStereo(float slider)
 {
+    sStereoSlider = slider > 0.0f ? (slider > 1.0f ? 1.0f : slider) : 0.0f;
+}
+
+static float CameraTanX(void)
+{
+    return tanf(C3D_AngleFromDegrees(sCamera.fov) * 0.5f) * (float)CTR_GAME_WIDTH / (float)CTR_GAME_HEIGHT;
+}
+
+static float StereoIod(float *screen)
+{
+    float dx = sCamera.x - sCamera.targetX, dy = sCamera.y - sCamera.targetY, dz = sCamera.z - sCamera.targetZ;
+    float focus = sqrtf(dx * dx + dy * dy + dz * dz) * VOXEL_STEREO_FOCUS;
+
+    if (focus < VOXEL_NEAR * 2.0f)
+        focus = VOXEL_NEAR * 2.0f;
+    *screen = focus;
+    return sStereoSlider * 4.0f * VOXEL_STEREO_FAR_PX * focus * CameraTanX() / (float)CTR_GAME_WIDTH;
+}
+
+/* The eye's parallax of a point `depth` in front of the camera, in pixels of
+ * the logical surface: the left eye sees the far distance to the left. */
+static float StereoParallax(int eye, float depth)
+{
+    float screen, iod;
+
+    if (eye < 0 || sStereoSlider <= 0.0f || depth <= 0.0f)
+        return 0.0f;
+    iod = StereoIod(&screen);
+    return (eye == 0 ? 0.5f : -0.5f) * iod * (1.0f / depth - 1.0f / screen) / CameraTanX()
+           * 0.5f * (float)CTR_GAME_WIDTH;
+}
+
+/* `eye` is the eye of a stereo pair (0 left, 1 right) or -1 for the middle camera. */
+static void CameraMatrices(C3D_Mtx *projection, C3D_Mtx *view, bool fit, int eye)
+{
+    float screen, iod = eye >= 0 && sStereoSlider > 0.0f ? StereoIod(&screen) : 0.0f;
+
     Mtx_Persp(projection, C3D_AngleFromDegrees(sCamera.fov),
               (float)CTR_GAME_WIDTH / (float)CTR_GAME_HEIGHT,
               VOXEL_NEAR, VOXEL_FAR, false);
+    if (iod > 0.0f)
+    {
+        /* The camera moved half the interocular distance sideways, the
+         * frustum skewed back so the plane `screen` in front lands where
+         * the middle camera puts it. */
+        float e = (eye == 0 ? -0.5f : 0.5f) * iod / CameraTanX();
+
+        projection->r[0].z = -e / screen;
+        projection->r[0].w = -e;
+    }
     if (fit)
         FitToLogicalSurface(projection);
     Mtx_LookAt(view,
@@ -720,7 +786,8 @@ static bool ProjectWorldPoint(const C3D_Mtx *view, float x, float y, float z, fl
     if (vz > -VOXEL_NEAR)
         return false;
     tanY = tanf(C3D_AngleFromDegrees(sCamera.fov) * 0.5f);
-    *screenX = (vx / -vz / (tanY * (float)CTR_GAME_WIDTH / (float)CTR_GAME_HEIGHT) + 1.0f) * 0.5f * CTR_GAME_WIDTH;
+    *screenX = (vx / -vz / (tanY * (float)CTR_GAME_WIDTH / (float)CTR_GAME_HEIGHT) + 1.0f) * 0.5f * CTR_GAME_WIDTH
+             + StereoParallax(sDrawEye, -vz);
     *screenY = (1.0f - vy / -vz / tanY) * 0.5f * CTR_GAME_HEIGHT;
     return true;
 }
@@ -733,7 +800,7 @@ bool CtrVoxel_ProjectPictureTile(float tileX, float tileY, float *screenX, float
     if (!sReady)
         return false;
     VoxelEntities_GetPlayerWorldPos(&playerX, &playerZ);
-    CameraMatrices(&projection, &view, false);
+    CameraMatrices(&projection, &view, false, sDrawEye);
     /* A tile up in the air: seen from above, what stands a tile high is a
      * tile further up the picture than the floor under it. */
     return ProjectWorldPoint(&view, playerX + 0.5f + tileX, sCamera.ground + 1.0f,
@@ -748,7 +815,7 @@ bool CtrVoxel_PlayerLightSpot(float *x, float *y, float *scaleX, float *scaleY)
     if (!sReady)
         return false;
     VoxelEntities_GetPlayerWorldPos(&playerX, &playerZ);
-    CameraMatrices(&projection, &view, false);
+    CameraMatrices(&projection, &view, false, sDrawEye);
     cx = playerX + 0.5f;
     cz = playerZ + 0.5f;
     /* Half a tile up the player: the middle of the GBA's circle is the
@@ -791,7 +858,16 @@ static void UpdateFrustum(void)
     float rect[4] = {sCamera.targetX, sCamera.targetZ, sCamera.targetX, sCamera.targetZ};
     const C3D_FVec *r;
 
-    CameraMatrices(&projection, &view, false);
+    CameraMatrices(&projection, &view, false, -1);
+    if (sStereoSlider > 0.0f)
+    {
+        float screen, iod = StereoIod(&screen);
+        float widen = 1.0f + VOXEL_STEREO_CULL_SLACK * 0.5f * iod / (screen * tanX);
+
+        Mtx_Persp(&projection, C3D_AngleFromDegrees(sCamera.fov),
+                  widen * (float)CTR_GAME_WIDTH / (float)CTR_GAME_HEIGHT,
+                  VOXEL_NEAR, VOXEL_FAR, false);
+    }
     Mtx_Multiply(&clip, &projection, &view);
     r = clip.r;
     for (int i = 0; i < 2; ++i)
@@ -6070,7 +6146,7 @@ uint32_t CtrVoxel_ClearColour(void)
     return 0xFF000000u;
 }
 
-void CtrVoxel_Draw(C3D_RenderTarget *target, float eyeOffset)
+void CtrVoxel_Draw(C3D_RenderTarget *target, int eye)
 {
     C3D_Mtx projection, view;
     C3D_AttrInfo *attr;
@@ -6086,9 +6162,9 @@ void CtrVoxel_Draw(C3D_RenderTarget *target, float eyeOffset)
 
     sBloomStrength = 0.0f;
 
-    /* One picture for both eyes: stereoscopy moves it per eye afterwards
-     * (CtrVoxel_StereoDraw), at a fraction of drawing the world twice. */
-    (void)eyeOffset;
+    /* eye -1: the middle camera, one picture. 0, 1: that eye of the stereo
+     * pair (CtrVoxel_SetStereo). */
+    sDrawEye = eye;
     sGloomAmount = 0.0f;
     sOwnsFog = false;
     if (!sReady || sDrawCount == 0)
@@ -6107,12 +6183,12 @@ void CtrVoxel_Draw(C3D_RenderTarget *target, float eyeOffset)
 #if CTR_VOXEL_LIGHTING
     if (cave && sHaveGloom)
     {
-        CameraMatrices(&projection, &view, false);
+        CameraMatrices(&projection, &view, false, eye);
         PlaceGloom(&projection, &view);
         sGloomAmount = VOXEL_GLOOM_MAX * fog;
     }
 #endif
-    CameraMatrices(&projection, &view, true);
+    CameraMatrices(&projection, &view, true, eye);
     sDrawAnchorX = (int)floorf(sCamera.targetX);
     sDrawAnchorZ = (int)floorf(sCamera.targetZ);
 
@@ -6438,7 +6514,7 @@ static bool StereoProject(const VoxelCamera *cam, float x, float y, float z, flo
     C3D_FVec clip;
 
     sCamera = *cam;
-    CameraMatrices(&projection, &view, false);
+    CameraMatrices(&projection, &view, false, -1);
     sCamera = current;
     clip = Mtx_MultiplyFVec4(&projection, Mtx_MultiplyFVec4(&view, FVec4_New(x, y, z, 1.0f)));
     if (clip.w < 0.0001f)
@@ -6517,7 +6593,7 @@ void CtrVoxel_StereoSample(const C3D_RenderTarget *surface)
      * and 1 / depth = (pz - s) / pw. The near edge: the ground under the
      * bottom row, measured along the view.
      */
-    CameraMatrices(&projection, &view, false);
+    CameraMatrices(&projection, &view, false, -1);
     pz = projection.r[2].z;
     pw = projection.r[2].w;
     half = C3D_AngleFromDegrees(sCamera.fov) * 0.5f;

@@ -24,8 +24,15 @@ void CtrVoxel_AfterSubmit(uint64_t frameBeginTick);
 /* Game VRAM animation transfer: tile numbers are relative to BG_VRAM. */
 void CtrVoxel_NotifyTilesetAnimWrite(unsigned firstTile, unsigned tileCount);
 
-/* Draws into the given target. Never opens or closes a frame. */
-void CtrVoxel_Draw(C3D_RenderTarget *target, float eyeOffset);
+/* Draws into the given target, from the middle camera (eye -1) or from one
+ * eye of the stereo pair (0 left, 1 right; see CtrVoxel_SetStereo). Never
+ * opens or closes a frame. */
+void CtrVoxel_Draw(C3D_RenderTarget *target, int eye);
+/* Stereoscopy (3D slider): before the frame's update, the slider (0: one
+ * picture). Draw with eye 0 or 1 then draws that eye, and what is placed
+ * over the world (CtrVoxel_ProjectPictureTile, CtrVoxel_PlayerLightSpot,
+ * CtrVoxel_Gloom) is placed as the last Draw's eye saw it. */
+void CtrVoxel_SetStereo(float slider);
 /* What the surface is cleared to first: what shows through where two maps do
  * not quite close up. */
 uint32_t CtrVoxel_ClearColour(void);
