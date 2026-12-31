@@ -577,14 +577,51 @@ static float ModelPush(float cx, float cz, float halfW)
  * the camera while the bottom edge stays put, so the feet stay on the shadow.
  * Both eyes see the same mesh, each from its own camera.
  */
-#define VOXEL_SPRITE_PILLOW 0.28f   /* tiles towards the camera at the fullest interior */
-#define VOXEL_SPRITE_LEAN   0.22f   /* tiles towards the camera at the top edge */
-#define VOXEL_SPRITE_GRID   2       /* source pixels per grid cell */
+#define VOXEL_SPRITE_PILLOW 0.45f   /* tiles towards the camera at the fullest interior */
+#define VOXEL_SPRITE_LEAN   0.30f   /* tiles towards the camera at the top edge */
+#define VOXEL_SPRITE_GRID   4       /* source pixels per grid cell */
+#define VOXEL_SPRITE_BIAS   0.06f   /* tiles the whole card sits towards the camera */
 
 extern float CtrVoxel_StereoAmount(void);
 extern int gLsPlayerVertexCount;
 
 static uint8_t sPillowDist[64 * 64];
+static uint8_t sPillowCache[16][64 * 64];
+static uint32_t sPillowHash[16];
+static unsigned short sPillowKey[16];
+static unsigned char sPillowW[16], sPillowH[16], sPillowValid[16], sPillowMax[16];
+
+static uint32_t PillowHash(const uint16_t *atlas, unsigned baseX, unsigned baseY, int width, int rows)
+{
+    uint32_t h = 2166136261u ^ (uint32_t)(width * 131 + rows);
+    for (int y = 0; y < rows; ++y)
+        for (int x = 0; x < width; ++x)
+        {
+            uint16_t texel = atlas[CtrVideo_Texel(baseX + (unsigned)x, baseY + (unsigned)y, VOXEL_SPRITE_ATLAS_DIM)];
+            h = (h ^ (texel & 1u)) * 16777619u;
+        }
+    return h;
+}
+
+static int PillowSlot(unsigned baseX, unsigned baseY)
+{
+    unsigned key = (baseX & 255u) | ((baseY & 255u) << 8);
+    int free = -1;
+    for (int i = 0; i < 16; ++i)
+    {
+        if (sPillowValid[i] && sPillowKey[i] == key)
+            return i;
+        if (!sPillowValid[i] && free < 0)
+            free = i;
+    }
+    if (free < 0)
+        free = (int)((baseX + baseY) & 15u);
+    sPillowKey[free] = (unsigned short)key;
+    sPillowValid[free] = 1;
+    sPillowHash[free] = 0;
+    return free;
+}
+
 
 static void BuildPillow(const uint16_t *atlas, unsigned baseX, unsigned baseY, int width, int rows)
 {
@@ -662,10 +699,27 @@ static void EmitCardGrid(VoxelBuilder *builder, const uint16_t *atlas,
             &(VoxelVertex){ax, lift + height, az, u0, vTop, shade});
         return;
     }
-    BuildPillow(atlas, baseX, baseY, width, rows);
-    for (int i = 0; i < width * rows; ++i)
-        if (sPillowDist[i] > maxd && sPillowDist[i] < 255)
-            maxd = sPillowDist[i];
+    {
+        int slot = PillowSlot(baseX, baseY);
+        uint32_t hash = PillowHash(atlas, baseX, baseY, width, rows);
+        if (sPillowHash[slot] == hash && sPillowW[slot] == width && sPillowH[slot] == rows && hash != 0)
+        {
+            memcpy(sPillowDist, sPillowCache[slot], 64u * (size_t)rows);
+            maxd = sPillowMax[slot];
+        }
+        else
+        {
+            BuildPillow(atlas, baseX, baseY, width, rows);
+            for (int i = 0; i < width * rows; ++i)
+                if (sPillowDist[i] > maxd && sPillowDist[i] < 255)
+                    maxd = sPillowDist[i];
+            memcpy(sPillowCache[slot], sPillowDist, 64u * (size_t)rows);
+            sPillowHash[slot] = hash ? hash : 1;
+            sPillowW[slot] = (unsigned char)width;
+            sPillowH[slot] = (unsigned char)rows;
+            sPillowMax[slot] = (unsigned char)maxd;
+        }
+    }
     nx = (width + VOXEL_SPRITE_GRID - 1) / VOXEL_SPRITE_GRID;
     ny = (rows + VOXEL_SPRITE_GRID - 1) / VOXEL_SPRITE_GRID;
 
@@ -694,7 +748,7 @@ static void EmitCardGrid(VoxelBuilder *builder, const uint16_t *atlas,
                 float push;
                 if (pillow > 1.0f) pillow = 1.0f;
                 pillow = sqrtf(pillow);
-                push = pillow * VOXEL_SPRITE_PILLOW + lean * VOXEL_SPRITE_LEAN;
+                push = VOXEL_SPRITE_BIAS + pillow * VOXEL_SPRITE_PILLOW + lean * VOXEL_SPRITE_LEAN;
                 q[k].x = ax + (bx - ax) * fx + towardX * push;
                 q[k].z = az + (bz - az) * fx + towardZ * push;
                 q[k].y = lift + height * (1.0f - fy);
@@ -702,7 +756,18 @@ static void EmitCardGrid(VoxelBuilder *builder, const uint16_t *atlas,
                 q[k].v = vTop + (vBottom - vTop) * fy;
                 q[k].shade = shade;
             }
-            VoxelBuilder_Quad(builder, &q[0], &q[1], &q[2], &q[3]);
+            {
+                int opaque = 0;
+                for (int y = py0; y < py1 && !opaque; ++y)
+                    for (int x = px0; x < px1; ++x)
+                        if (atlas[CtrVideo_Texel(baseX + (unsigned)x, baseY + (unsigned)y, VOXEL_SPRITE_ATLAS_DIM)] & 1)
+                        {
+                            opaque = 1;
+                            break;
+                        }
+                if (opaque)
+                    VoxelBuilder_Quad(builder, &q[0], &q[1], &q[2], &q[3]);
+            }
         }
     }
 }

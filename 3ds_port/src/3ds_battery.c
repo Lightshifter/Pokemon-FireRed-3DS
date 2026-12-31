@@ -1,5 +1,6 @@
 #include <3ds.h>
 #include <stdlib.h>
+#include <string.h>
 #include "3ds_battery.h"
 #include "3ds_bottom.h"
 #include "3ds_platform.h"
@@ -44,8 +45,12 @@ static const uint32_t sPctGlyph = 0x9249Au; /* 1001 0010 0100 1001 -> clean 4x5 
 /* 3x5 charging bolt glyph, row-major MSB-first (bits 14..0). */
 static const uint16_t sBoltGlyph = 0x24F2u; /* .#. / .#. / ### / ..# / .#. */
 
+static void LedOff(void);
+static void DrawFps(uint16_t *fb);
+
 static void BatteryExit(void)
 {
+    LedOff();
     if (sPtmuOk)
     {
         ptmuExit();
@@ -141,7 +146,10 @@ void CtrBattery_DrawOnBottom(uint16_t *fb)
         sNextPollMs = CtrPlatform_Milliseconds() + BATTERY_POLL_INTERVAL_MS;
     }
     if (!sValid)
+    {
+        DrawFps(fb);
         return;
+    }
 
     /* Format digits for 0..100 */
     uint8_t d[3];
@@ -207,11 +215,17 @@ void CtrBattery_DrawOnBottom(uint16_t *fb)
 
     GSPGPU_FlushDataCache(fb + BADGE_X * CTR_BOTTOM_HEIGHT,
                           (u32)w * CTR_BOTTOM_HEIGHT * sizeof(u16));
+    DrawFps(fb);
 }
+
+static void LedTick(void);
+static void FpsTick(void);
 
 void CtrBattery_Tick(void)
 {
     uint64_t now = CtrPlatform_Milliseconds();
+    LedTick();
+    FpsTick();
 
     if (!sInitTried)
     {
@@ -256,4 +270,256 @@ void __wrap_BattlePutTextOnWindow(const unsigned char *text, unsigned char windo
     /* B_WIN_MOVE_NAME_1 .. B_WIN_PP_REMAINING */
     if (win >= 3 && win <= 9)
         GenerateFontHalfRowLookupTable(1, 15, 6);
+}
+
+
+
+/* ---- Catch LED: right-hinge notification LED ---- */
+#include <3ds/services/mcuhwc.h>
+
+void __real_InitAndLaunchSpecialAnimation(unsigned char activeBattler, unsigned char atkBattler, unsigned char defBattler, unsigned char tableId);
+void __real_PlaySE(unsigned short song);
+extern void *gBattleSpritesDataPtr;
+extern unsigned short gLastUsedItem;
+extern unsigned char gMain[];
+extern uint64_t CtrPlatform_FrameCount(void);
+
+enum { LS_LED_IDLE, LS_LED_BREATHE, LS_LED_SOLID, LS_LED_FADE };
+
+static aptHookCookie sLedApt;
+static unsigned char sLedAptOn, sLedOwned, sLedMode, sLedBattler, sLedCase, sLedShake;
+static unsigned short sLedItem;
+static uint64_t sLedUntilMs;
+static unsigned sFpsShown = 0xFFFFu;
+static unsigned sFpsFrames;
+static uint64_t sFpsMs;
+
+/* item id -> rgb. 1 Master, 2 Ultra, 3 Great, 4 Poke, 5 Safari. */
+static const unsigned char sLedRgb[6][3] = {
+    {180, 180, 180},
+    {170, 30, 220},
+    {255, 210, 10},
+    {20, 70, 255},
+    {255, 30, 30},
+    {70, 210, 60},
+};
+
+static void LedPattern(unsigned char r, unsigned char g, unsigned char b, int kind)
+{
+    MCU_InfoLedPattern p;
+    int i;
+    if (!sMcuOk)
+        return;
+    memset(&p, 0, sizeof(p));
+    p.animation.ticksPerFrame = kind == 1 ? 14 : (kind == 2 ? 13 : 1);
+    p.animation.frameTransitionDelay = kind == 1 ? 14 : 0;
+    p.animation.numLastFrameRepeats = 0xFF;
+    for (i = 0; i < 32; ++i)
+    {
+        unsigned char cr = r, cg = g, cb = b, level = 255;
+        if (kind == 1)
+        {
+            int tri = i < 16 ? i : 31 - i;
+            level = (unsigned char)(30 + tri * 225 / 15);
+            if (sLedItem == 4 && i >= 16)
+                cr = cg = cb = 255;
+        }
+        else if (kind == 2)
+            level = (unsigned char)(255 - i * 255 / 31);
+        p.redPattern[i] = (unsigned char)(cr * level / 255);
+        p.greenPattern[i] = (unsigned char)(cg * level / 255);
+        p.bluePattern[i] = (unsigned char)(cb * level / 255);
+    }
+    if (R_SUCCEEDED(MCUHWC_SetInfoLedPattern(&p)))
+        sLedOwned = 1;
+}
+
+static void LedColour(unsigned char *r, unsigned char *g, unsigned char *b)
+{
+    unsigned id = sLedItem < 6 ? sLedItem : 0;
+    *r = sLedRgb[id][0];
+    *g = sLedRgb[id][1];
+    *b = sLedRgb[id][2];
+}
+
+static void LedBreathe(void)
+{
+    unsigned char r, g, b;
+    LedColour(&r, &g, &b);
+    LedPattern(r, g, b, 1);
+    sLedMode = LS_LED_BREATHE;
+}
+
+static void LedOff(void)
+{
+    if (sLedOwned && sMcuOk)
+        LedPattern(0, 0, 0, 0);
+    sLedOwned = 0;
+    sLedMode = LS_LED_IDLE;
+}
+
+static int AnimActive(void)
+{
+    unsigned char *base = (unsigned char *)gBattleSpritesDataPtr;
+    unsigned char *boxes;
+    if (!base)
+        return 0;
+    boxes = *(unsigned char **)(base + 4);
+    if (!boxes)
+        return 0;
+    return (boxes[sLedBattler * 10] & 0x40) != 0;
+}
+
+static void ReadCase(void)
+{
+    unsigned char *base = (unsigned char *)gBattleSpritesDataPtr;
+    unsigned char *anim;
+    if (!base)
+        return;
+    anim = *(unsigned char **)(base + 8);
+    if (anim)
+        sLedCase = anim[8];
+}
+
+static void LedApt(APT_HookType type, void *parameter)
+{
+    (void)parameter;
+    if (type == APTHOOK_ONSUSPEND || type == APTHOOK_ONSLEEP || type == APTHOOK_ONEXIT)
+        LedOff();
+}
+
+void __wrap_InitAndLaunchSpecialAnimation(unsigned char activeBattler, unsigned char atkBattler, unsigned char defBattler, unsigned char tableId)
+{
+    __real_InitAndLaunchSpecialAnimation(activeBattler, atkBattler, defBattler, tableId);
+    if (tableId == 3)
+    {
+        BatteryInitOnce();
+        sLedBattler = activeBattler;
+        sLedItem = gLastUsedItem;
+        ReadCase();
+        LedBreathe();
+    }
+}
+
+void __wrap_PlaySE(unsigned short song)
+{
+    __real_PlaySE(song);
+    if (song == 23 && sLedMode == LS_LED_BREATHE)
+        sLedShake = 1;
+}
+
+static void LedTick(void)
+{
+    uint64_t now = CtrPlatform_Milliseconds();
+    if (!sLedAptOn)
+    {
+        aptHook(&sLedApt, LedApt, NULL);
+        sLedAptOn = 1;
+    }
+    if ((gMain[0x439] & 2) == 0)
+    {
+        if (sLedOwned || sLedMode != LS_LED_IDLE)
+            LedOff();
+        return;
+    }
+    if (sLedMode == LS_LED_BREATHE)
+    {
+        if (sLedShake)
+        {
+            sLedShake = 0;
+            LedBreathe();
+        }
+        if (!AnimActive())
+        {
+            ReadCase();
+            if (sLedCase == 4)
+                LedPattern(0, 220, 40, 0);
+            else
+                LedPattern(230, 20, 20, 0);
+            sLedMode = LS_LED_SOLID;
+            sLedUntilMs = now + 3000;
+        }
+    }
+    else if (sLedMode == LS_LED_SOLID && now >= sLedUntilMs)
+    {
+        if (sLedCase == 4)
+            LedPattern(0, 220, 40, 2);
+        else
+            LedPattern(230, 20, 20, 2);
+        sLedMode = LS_LED_FADE;
+        sLedUntilMs = now + 800;
+    }
+    else if (sLedMode == LS_LED_FADE && now >= sLedUntilMs)
+        LedOff();
+}
+
+static void FpsTick(void)
+{
+    uint64_t now = CtrPlatform_Milliseconds();
+    unsigned frames = (unsigned)CtrPlatform_FrameCount();
+    if (sFpsMs == 0)
+    {
+        sFpsMs = now;
+        sFpsFrames = frames;
+        return;
+    }
+    if (now - sFpsMs >= 1000)
+    {
+        unsigned fps = (unsigned)((frames - sFpsFrames) * 1000ull / (now - sFpsMs));
+        if (fps > 99)
+            fps = 99;
+        sFpsFrames = frames;
+        sFpsMs = now;
+        if (fps != sFpsShown)
+        {
+            sFpsShown = fps;
+            if (gfxGetScreenFormat(GFX_BOTTOM) == GSP_RGB565_OES)
+            {
+                uint16_t *fb = (uint16_t *)gfxGetFramebuffer(GFX_BOTTOM, GFX_LEFT, NULL, NULL);
+                if (fb)
+                    CtrBattery_DrawOnBottom(fb);
+            }
+        }
+    }
+}
+
+/* 3x5 letters f, p, s */
+static const uint16_t sFpsGlyph[3] = {
+    0x29A4u,
+    0x6BA4u,
+    0x388Eu,
+};
+
+static void DrawFps(uint16_t *fb)
+{
+    const uint16_t bg = 0x10A2u, border = 0x39E7u, fg = 0xEF7Du;
+    int y0 = BADGE_Y + BADGE_H + 2;
+    int nd = sFpsShown >= 10 ? 2 : 1;
+    int w = 6 + nd * 4 + 12;
+    int x, y, cx;
+    unsigned v = sFpsShown == 0xFFFFu ? 0 : sFpsShown;
+    if (sFpsShown == 0xFFFFu)
+        return;
+    for (y = 0; y < BADGE_H; ++y)
+        for (x = 0; x < w; ++x)
+        {
+            int corner = (y == 0 || y == BADGE_H - 1) && (x == 0 || x == w - 1);
+            int edge = (y == 0 || y == BADGE_H - 1 || x == 0 || x == w - 1);
+            if (!corner)
+                PutPx(fb, BADGE_X + x, y0 + y, edge ? border : bg);
+        }
+    cx = BADGE_X + 3;
+    if (nd == 2)
+    {
+        DrawGlyph3x5(fb, cx, y0 + 3, sDigitGlyph[v / 10], fg);
+        cx += 4;
+    }
+    DrawGlyph3x5(fb, cx, y0 + 3, sDigitGlyph[v % 10], fg);
+    cx += 4;
+    for (x = 0; x < 3; ++x)
+    {
+        DrawGlyph3x5(fb, cx, y0 + 3, sFpsGlyph[x], fg);
+        cx += 4;
+    }
+    GSPGPU_FlushDataCache(fb + BADGE_X * CTR_BOTTOM_HEIGHT, (u32)w * CTR_BOTTOM_HEIGHT * sizeof(u16));
 }

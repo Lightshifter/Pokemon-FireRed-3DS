@@ -92,6 +92,8 @@ SOUND_WRAPPED := m4aSoundVSync m4aSoundMain m4aSoundInit m4aSoundMode m4aSoundVS
 	SetPokemonCryTone IsPokemonCryPlaying
 LDFLAGS += $(foreach f,$(PROF_WRAPPED) $(SOUND_WRAPPED),-Wl,--wrap=$(f))
 LDFLAGS += -Wl,--wrap=BattlePutTextOnWindow
+LDFLAGS += -Wl,--wrap=InitAndLaunchSpecialAnimation
+LDFLAGS += -Wl,--wrap=PlaySE
 BACKEND_OBJS := $(patsubst src/%.c,build/bridge/%.o,$(BACKEND_SRCS))
 
 # The voxel overworld is split along the same SDK boundary as the rest of the
@@ -298,4 +300,6 @@ map-includes:
 
 build/3ds_soft_video.o: CFLAGS += -Os
 build/3ds_battery.o: CFLAGS += -Os
+build/voxel/voxel_entities.o: FULLCFLAGS += -Os
+
 build/3ds_bottom_screen.o: CFLAGS += -Os
