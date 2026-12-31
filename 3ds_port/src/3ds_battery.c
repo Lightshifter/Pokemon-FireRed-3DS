@@ -235,3 +235,24 @@ void CtrBattery_Tick(void)
             CtrBattery_DrawOnBottom(fb);
     }
 }
+
+/*
+ * Upstream v0.6.0 battle text: the move list is printed with
+ * {COLOR_HIGHLIGHT_SHADOW 13 14 15}. Those colours live in the shared font
+ * lookup table. If "What will X do?" is still printing in the message box
+ * when FIGHT opens the move list, the rest of that sentence is drawn with
+ * the move list's dark ink on gold (palette 0 index 14) instead of white on
+ * blue. The move windows are off the top screen, so only the lookup table
+ * matters. Put the message colours back after those prints.
+ */
+extern void __real_BattlePutTextOnWindow(const unsigned char *text, unsigned char windowId);
+extern void GenerateFontHalfRowLookupTable(unsigned char fgColor, unsigned char bgColor, unsigned char shadowColor);
+
+void __wrap_BattlePutTextOnWindow(const unsigned char *text, unsigned char windowId)
+{
+    unsigned char win = windowId & 0x3F;
+    __real_BattlePutTextOnWindow(text, windowId);
+    /* B_WIN_MOVE_NAME_1 .. B_WIN_PP_REMAINING */
+    if (win >= 3 && win <= 9)
+        GenerateFontHalfRowLookupTable(1, 15, 6);
+}

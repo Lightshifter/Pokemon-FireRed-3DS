@@ -91,6 +91,7 @@ SOUND_WRAPPED := m4aSoundVSync m4aSoundMain m4aSoundInit m4aSoundMode m4aSoundVS
 	SetPokemonCryProgress SetPokemonCryChorus SetPokemonCryStereo SetPokemonCryPriority \
 	SetPokemonCryTone IsPokemonCryPlaying
 LDFLAGS += $(foreach f,$(PROF_WRAPPED) $(SOUND_WRAPPED),-Wl,--wrap=$(f))
+LDFLAGS += -Wl,--wrap=BattlePutTextOnWindow
 BACKEND_OBJS := $(patsubst src/%.c,build/bridge/%.o,$(BACKEND_SRCS))
 
 # The voxel overworld is split along the same SDK boundary as the rest of the
