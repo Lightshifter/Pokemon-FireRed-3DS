@@ -43,7 +43,7 @@ SOURCES := src/main_3ds.c src/3ds_log.c src/3ds_platform.c src/3ds_input.c src/3
 SOURCES += src/3ds_data.c src/3ds_pak.c src/3ds_settings.c src/3ds_prof.c
 # The software presenter (3ds_soft_video.c) stands in for the Emerald port's
 # GPU compositor (3ds_video.c) until the FireRed voxel world needs it.
-SOURCES += src/3ds_soft_video.c src/3ds_video_decode.c src/3ds_bottom_screen.c src/3ds_battery.c src/3ds_battle_stereo.c
+SOURCES += src/3ds_soft_video.c src/3ds_video_decode.c src/3ds_bottom_screen.c src/3ds_battery.c src/3ds_battle_stereo.c src/3ds_led_alerts.c
 LIBS := -lcitro2d -lcitro3d $(LIBS)
 OBJECTS := $(patsubst src/%.c,build/%.o,$(SOURCES))
 GAMEFLAGS := -DPORTABLE -DPLATFORM_3DS -D__3DS__ -DMODERN=1 -DUBFIX -D__INTELLISENSE__
@@ -124,12 +124,16 @@ build/firered3ds_%.specs: build/firered3ds_%.ld Makefile
 $(TARGET).elf: $(OBJECTS) build/firered3ds_release.specs
 	@mkdir -p build
 	python3 $(SCRIPTS)/fix_dex_header.py build/root/src/pokedex_screen.o
-	$(file >build/link.rsp,$(OBJECTS))
+	python3 scripts/restore_os_align.py
+	/opt/devkitpro/devkitARM/bin/arm-none-eabi-as -mcpu=mpcore -o build/ledpad.o scripts/ledpad.s
+	python3 scripts/place_led.py
 	$(CC) $(LDFLAGS) -specs=build/firered3ds_release.specs -Wl,-Map,build/$(TARGET).map @build/link.rsp $(LIBS) -o $@
 
 build/gamedata_image.elf: $(OBJECTS) build/firered3ds_image.specs
 	@mkdir -p build
 	$(file >build/link.rsp,$(OBJECTS))
+	/opt/devkitpro/devkitARM/bin/arm-none-eabi-as -mcpu=mpcore -o build/ledpad.o scripts/ledpad.s
+	python3 scripts/place_led.py
 	$(CC) $(LDFLAGS) -specs=build/firered3ds_image.specs -Wl,-Map,build/gamedata_image.map @build/link.rsp $(LIBS) -o $@
 
 # A language build (tools/lang/build_lang.py) gives the game's objects that

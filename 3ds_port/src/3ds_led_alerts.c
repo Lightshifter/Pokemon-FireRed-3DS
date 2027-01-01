@@ -1,0 +1,290 @@
+#include <3ds.h>
+/* Right-hinge battle alerts. Returns a pattern id; battery applies it only on change.
+ *
+ * Type score:
+ *   For one side, each of its one or two types is scored as an attacking type
+ *   against the other mon. The multiplier is the product of the game's
+ *   gTypeEffectiveness entries against each defending type (10 = x1).
+ *   best = the larger of those attacking multipliers.
+ *   score = best(player attacking enemy) - best(enemy attacking player).
+ *   score > 0 green (upper hand), score < 0 red (disadvantage), else amber.
+ *   A type that resists shows up as a smaller enemy best, so resistance counts.
+ */
+
+extern const u8 gTypeEffectiveness[];
+extern u8 gMain[];
+extern u32 gBattleTypeFlags;
+extern u8 gLeveledUpInBattle;
+extern u8 gBattlersCount;
+extern u8 gAbsentBattlerFlags;
+extern u8 gBattlerPositions[];
+
+extern u8 gBattleMons[];
+#define BATTLE_MONS ((volatile u8 *)gBattleMons)
+#define MON_SIZE 0x58
+
+static u32 sPrevEnemyKey;
+static u8 sHavePrev;
+static u8 sLevelPrev;
+static u8 sWasBattle;
+static unsigned long long sShinyUntil;
+static unsigned long long sGoldUntil;
+extern unsigned long long CtrPlatform_Milliseconds(void);
+
+static u16 rd16(volatile u8 *p)
+{
+    return (u16)(p[0] | (p[1] << 8));
+}
+static u32 rd32(volatile u8 *p)
+{
+    return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) | ((u32)p[3] << 24);
+}
+
+static int TypeMul(u8 atk, u8 def)
+{
+    const u8 *t = gTypeEffectiveness;
+    int i;
+    for (i = 0; i < 336; i += 3)
+    {
+        if (t[i] == 0xFE || t[i] == 0xFF)
+        {
+            if (t[i] == 0xFF)
+                break;
+            continue;
+        }
+        if (t[i] == atk && t[i + 1] == def)
+            return t[i + 2];
+    }
+    return 10;
+}
+
+static int BestOffense(volatile u8 *atk, volatile u8 *def)
+{
+    u8 a1 = atk[0x21], a2 = atk[0x22];
+    u8 d1 = def[0x21], d2 = def[0x22];
+    int m1 = TypeMul(a1, d1);
+    int m2;
+    if (d2 != d1)
+        m1 = m1 * TypeMul(a1, d2) / 10;
+    m2 = m1;
+    if (a2 != a1)
+    {
+        m2 = TypeMul(a2, d1);
+        if (d2 != d1)
+            m2 = m2 * TypeMul(a2, d2) / 10;
+    }
+    return m1 > m2 ? m1 : m2;
+}
+
+static int IsLegendary(u16 species)
+{
+    return species == 144 || species == 145 || species == 146
+        || species == 150 || species == 151
+        || species == 243 || species == 244 || species == 245
+        || species == 249 || species == 250 || species == 251
+        || species == 409 || species == 410;
+}
+
+static int Shiny(volatile u8 *mon)
+{
+    u32 p = rd32(mon + 0x48);
+    u32 ot = rd32(mon + 0x54);
+    u32 v = (ot >> 16) ^ (ot & 0xFFFF) ^ (p >> 16) ^ (p & 0xFFFF);
+    return v < 8;
+}
+
+static volatile u8 *Mon(int battler)
+{
+    return BATTLE_MONS + battler * MON_SIZE;
+}
+
+/* Pick one live battler on each side. Prefer the left slot. */
+static int FindSide(int side)
+{
+    int i, found = -1;
+    int n = gBattlersCount;
+    if (n > 4)
+        n = 4;
+    for (i = 0; i < n; ++i)
+    {
+        if (gAbsentBattlerFlags & (1u << i))
+            continue;
+        if ((gBattlerPositions[i] & 1) != side)
+            continue;
+        if (rd16(Mon(i) + 0x28) == 0)
+            continue;
+        if (found < 0 || (gBattlerPositions[i] & 2) == 0)
+            found = i;
+    }
+    return found;
+}
+
+static int InEvolution(void)
+{
+    u32 cb = *(u32 *)(gMain + 4);
+    return cb == 0x001d3a48u || cb == 0x001d620cu;
+}
+
+/* Pattern ids returned to battery:
+ * 0 off, 1 green, 2 amber, 3 red soft, 4 rainbow, 5 red pulse, 6 gold flash, 7 gold shimmer, 8 purple
+ */
+int CtrLedAlert_Desired(int catchBusy)
+{
+    int inBattle = (gMain[0x439] & 2) != 0;
+    int evo = InEvolution();
+    int player, enemy;
+    volatile u8 *pm, *em;
+    u16 php, pmax;
+    int score;
+
+    if (catchBusy)
+        return -1; /* battery keeps the catch pattern */
+
+    if (!inBattle && !evo)
+    {
+        sHavePrev = 0;
+        sWasBattle = 0;
+        sShinyUntil = 0;
+        sGoldUntil = 0;
+        sLevelPrev = 0;
+        return 0;
+    }
+
+    if (evo && !inBattle)
+    {
+        sShinyUntil = 0;
+        return 7;
+    }
+
+    player = FindSide(0);
+    enemy = FindSide(1);
+    if (player < 0 || enemy < 0)
+        return 0;
+    pm = Mon(player);
+    em = Mon(enemy);
+
+    if (!sWasBattle)
+    {
+        sWasBattle = 1;
+        sHavePrev = 0;
+        sLevelPrev = gLeveledUpInBattle;
+    }
+
+    /* Shiny: wild enemy, when the enemy battler identity changes. */
+    {
+        u32 key = rd32(em + 0x48) ^ rd32(em + 0x54);
+        if (!sHavePrev || sPrevEnemyKey != key)
+        {
+            if ((gBattleTypeFlags & 8) == 0 && Shiny(em))
+                sShinyUntil = CtrPlatform_Milliseconds() + 4000;
+            sPrevEnemyKey = key;
+            sHavePrev = 1;
+        }
+    }
+
+    if (gLeveledUpInBattle & (u8)~sLevelPrev)
+        sGoldUntil = CtrPlatform_Milliseconds() + 700;
+    sLevelPrev = gLeveledUpInBattle;
+
+    if (sShinyUntil && CtrPlatform_Milliseconds() < sShinyUntil)
+        return 4;
+    sShinyUntil = 0;
+    if (sGoldUntil && CtrPlatform_Milliseconds() < sGoldUntil)
+        return 6;
+    sGoldUntil = 0;
+    if (evo)
+        return 7;
+
+    php = rd16(pm + 0x28);
+    pmax = rd16(pm + 0x2C);
+    if (php && pmax && php * 5 < pmax)
+        return 5;
+
+    if (IsLegendary(rd16(em)) || (gBattleTypeFlags & ((1u << 13) | (1u << 18) | (1u << 14))))
+        return 8;
+
+    score = BestOffense(pm, em) - BestOffense(em, pm);
+    if (score > 0)
+        return 1;
+    if (score < 0)
+        return 3;
+    return 2;
+}
+
+#include <3ds.h>
+#include <string.h>
+
+static unsigned char sShown;
+static unsigned char sShownInit;
+
+static void Apply(int want)
+{
+    MCU_InfoLedPattern p;
+    int i;
+    memset(&p, 0, sizeof(p));
+    p.animation.numLastFrameRepeats = 0xFF;
+    p.animation.ticksPerFrame = 1;
+    if (want == 4 || want == 5 || want == 7)
+    {
+        p.animation.ticksPerFrame = (want == 5) ? 16 : (want == 4 ? 4 : 6);
+        p.animation.frameTransitionDelay = (want == 5) ? 8 : 2;
+    }
+    for (i = 0; i < 32; ++i)
+    {
+        unsigned char r = 0, g = 0, b = 0;
+        if (want == 1) { r = 0; g = 70; b = 12; }
+        else if (want == 2) { r = 80; g = 42; b = 0; }
+        else if (want == 3) { r = 80; g = 6; b = 4; }
+        else if (want == 4)
+        {
+            int h = (i * 6) / 32;
+            if (h == 0) { r = 180; }
+            else if (h == 1) { r = 180; g = 90; }
+            else if (h == 2) { r = 140; g = 160; }
+            else if (h == 3) { g = 160; b = 20; }
+            else if (h == 4) { g = 40; b = 180; }
+            else { r = 120; b = 160; }
+        }
+        else if (want == 5)
+        {
+            int tri = i < 16 ? i : 31 - i;
+            r = (unsigned char)(16 + tri * 7);
+        }
+        else if (want == 6) { r = 180; g = 120; b = 8; }
+        else if (want == 7)
+        {
+            int tri = i < 16 ? i : 31 - i;
+            r = (unsigned char)(36 + tri * 8);
+            g = (unsigned char)(22 + tri * 5);
+            b = (unsigned char)tri;
+        }
+        else if (want == 8) { r = 70; g = 0; b = 90; }
+        p.redPattern[i] = r;
+        p.greenPattern[i] = g;
+        p.bluePattern[i] = b;
+    }
+    MCUHWC_SetInfoLedPattern(&p);
+}
+
+/* Returns 1 if an alert pattern is currently shown. */
+int CtrLedAlert_Tick(int catchBusy, int mcuOk)
+{
+    int want;
+    if (catchBusy)
+    {
+        sShown = 0xFF;
+        return 0;
+    }
+    want = CtrLedAlert_Desired(0);
+    if (want < 0)
+        return 0;
+    if (!sShownInit || want != sShown)
+    {
+        sShownInit = 1;
+        sShown = (unsigned char)want;
+        if (mcuOk)
+            Apply(want);
+    }
+    return want > 0;
+}
+

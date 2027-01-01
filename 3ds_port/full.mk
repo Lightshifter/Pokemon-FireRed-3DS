@@ -119,7 +119,7 @@ endif
 FULL_OBJECTS := $(FULL_C_OBJS) $(FULL_DATA_OBJS) $(BACKEND_OBJS)
 # The keep table is only referenced from the payload, which is not linked,
 # so it has to be a garbage-collection root or it takes the handlers with it.
-LDFLAGS += -Wl,--undefined=__ctr_script_keep
+LDFLAGS += -Wl,--undefined=__ctr_script_keep -Wl,--undefined=ledpad_keep
 
 ROMFS_ASSET_OUTS := romfs/assets/asset_index.bin romfs/assets/asset_map.txt \
 	romfs/assets/asset_ptr_index.bin romfs/assets/asset_ptr_map.txt
@@ -326,3 +326,8 @@ build/root/src/title_screen.o: $(ROOT)/src/title_screen.c Makefile full.mk
 	@mkdir -p $(dir $@)
 	cd $(ROOT) && "$(CC)" $(FULLFLAGS) $(FULLCFLAGS) -E -x c src/title_screen.c | "$(PREPROC)" -i src/title_screen.c charmap.txt | "$(CC)" $(FULLFLAGS) $(FULLCFLAGS) -x c -c -o $(CURDIR)/$@ -
 	/opt/devkitpro/devkitARM/bin/arm-none-eabi-objcopy --globalize-symbol=CB2_TitleScreenRun $@
+
+build/3ds_led_alerts.o: CFLAGS += -Os
+
+
+build/voxel/voxel_mesh_builder.o: FULLCFLAGS += -Os

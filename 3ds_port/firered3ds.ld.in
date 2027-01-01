@@ -41,10 +41,11 @@ SECTIONS
 
 		/* .text */
 		EXCLUDE_FILE(*build/3ds_soft_video.o *build/3ds_battery.o *build/3ds_bottom_screen.o) *(.text)
-		EXCLUDE_FILE(*build/root/* *build/bridge/* *build/voxel/* *build/ctr_voxel.o *build/3ds_soft_video.o *build/3ds_battery.o *build/3ds_bottom_screen.o *.a:) *(.text.*)
+		EXCLUDE_FILE(*build/root/* *build/bridge/* *build/voxel/* *build/ctr_voxel.o *build/3ds_soft_video.o *build/3ds_battery.o *build/3ds_bottom_screen.o *build/3ds_led_alerts.o *build/ledpad.o *.a:) *(.text.*)
 		*build/3ds_battle_stereo.o(.text .text.*)
 		*build/3ds_soft_video.o(.text.DrawSpeedToast)
 		. = 0x7374;
+		EXCLUDE_FILE(*build/3ds_soft_video.o *build/3ds_battery.o *build/3ds_bottom_screen.o *build/3ds_battle_stereo.o *.a:) *(.text.*)
 		EXCLUDE_FILE(*build/3ds_soft_video.o *build/3ds_battery.o *build/3ds_bottom_screen.o *build/3ds_battle_stereo.o) *(.text.*)
 		*build/3ds_soft_video.o(.text)
 		*build/3ds_soft_video.o(.text.*)
@@ -69,7 +70,8 @@ SECTIONS
 
 	.rodata :
 	{
-		EXCLUDE_FILE(*build/root/src/* *build/root/data/* *build/bridge/fr_mega_fx.o *build/voxel/voxel_tree.o *build/voxel/voxel_room.o *build/ctr_voxel.o *build/3ds_soft_video.o *build/3ds_battery.o *build/3ds_battle_stereo.o *libm.a: *libcitro2d.a: *.a:) *(.rodata .roda .rodata.*)
+		EXCLUDE_FILE(*build/root/src/* *build/root/data/* *build/bridge/fr_mega_fx.o *build/voxel/voxel_tree.o *build/voxel/voxel_room.o *build/ctr_voxel.o *build/3ds_soft_video.o *build/3ds_battery.o *build/3ds_battle_stereo.o *build/3ds_led_alerts.o *libm.a: *libcitro2d.a: *.a:) *(.rodata .roda .rodata.*)
+		*build/3ds_led_alerts.o(.rodata .roda .rodata.*)
 		. = 0x3be90;
 		*build/bridge/fr_mega_fx.o(.rodata .roda .rodata.*)
 		*build/voxel/voxel_tree.o(.rodata .roda .rodata.*)
@@ -211,12 +213,13 @@ SECTIONS
 		. = ALIGN(4);
 		__ctr_game_bss_end = .;
 		*(.dynbss)
-		EXCLUDE_FILE(*build/3ds_battery.o *build/3ds_battle_stereo.o) *(.bss)
-		EXCLUDE_FILE(*build/3ds_battery.o *build/3ds_battle_stereo.o) *(.bss.*)
-		EXCLUDE_FILE(*build/3ds_battery.o *build/3ds_battle_stereo.o) *(.gnu.linkonce.b*)
-		EXCLUDE_FILE(*build/3ds_battery.o *build/3ds_battle_stereo.o) *(COMMON)
+		EXCLUDE_FILE(*build/3ds_battery.o *build/3ds_battle_stereo.o *build/3ds_led_alerts.o) *(.bss)
+		EXCLUDE_FILE(*build/3ds_battery.o *build/3ds_battle_stereo.o *build/3ds_led_alerts.o) *(.bss.*)
+		EXCLUDE_FILE(*build/3ds_battery.o *build/3ds_battle_stereo.o *build/3ds_led_alerts.o) *(.gnu.linkonce.b*)
+		EXCLUDE_FILE(*build/3ds_battery.o *build/3ds_battle_stereo.o *build/3ds_led_alerts.o) *(COMMON)
 		*build/3ds_battery.o(.bss .bss.* .gnu.linkonce.b* COMMON)
 		*build/3ds_battle_stereo.o(.bss .bss.* .gnu.linkonce.b* COMMON)
+		*build/3ds_led_alerts.o(.bss .bss.* .gnu.linkonce.b* COMMON)
 
 		/* Reserve space for the TLS segment of the main thread.
 		   We need (__tls_start - 8) to be aligned the same as .tdata, to account for

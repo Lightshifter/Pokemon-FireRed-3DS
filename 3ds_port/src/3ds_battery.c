@@ -219,6 +219,7 @@ void CtrBattery_DrawOnBottom(uint16_t *fb)
 }
 
 static void LedTick(void);
+extern int CtrLedAlert_Tick(int catchBusy, int mcuOk);
 static void FpsTick(void);
 
 void CtrBattery_Tick(void)
@@ -397,6 +398,7 @@ void __wrap_InitAndLaunchSpecialAnimation(unsigned char activeBattler, unsigned 
         sLedBattler = activeBattler;
         sLedItem = gLastUsedItem;
         ReadCase();
+        CtrLedAlert_Tick(1, 0);
         LedBreathe();
     }
 }
@@ -415,6 +417,17 @@ static void LedTick(void)
     {
         aptHook(&sLedApt, LedApt, NULL);
         sLedAptOn = 1;
+    }
+    if (sLedMode == LS_LED_IDLE || sLedMode > LS_LED_FADE)
+    {
+        if (CtrLedAlert_Tick(0, sMcuOk))
+        {
+            sLedMode = LS_LED_FADE + 1;
+            sLedOwned = 1;
+        }
+        else if (sLedMode != LS_LED_IDLE)
+            sLedMode = LS_LED_IDLE;
+        return;
     }
     if ((gMain[0x439] & 2) == 0)
     {
