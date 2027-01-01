@@ -297,3 +297,44 @@ void CtrBattleStereo_DrawUi(int eye, int stereo, int battle, float slider, const
     else
         C2D_DrawImageAt(*ui, x, 0.0f, 0.5f, NULL, sx, sy);
 }
+
+/*
+ * Held screen fade. Whiteout and some warp holds fill the faded palette with
+ * black (palette_bg_faded_fill_black) while gPaletteFade is idle, so
+ * VoxelWorld_ScreenFade used to ignore them. Sprites read the shown palette
+ * and went black; the voxel world is baked from the tileset palettes and
+ * stayed in colour. BG palettes 14 and 15 are skipped because the whiteout
+ * text loads its colours into palette 15. Lives here so the tail stays
+ * inside its pin; this object sits in the gap before 0x107374.
+ */
+extern unsigned short gPlttBufferUnfaded[];
+
+bool CtrFade_HeldScreen(float *amount, float rgb[3])
+{
+    const unsigned short *bg = (const unsigned short *)0x05000000;
+    unsigned black = 0, white = 0, coloured = 0, notwhite = 0;
+    unsigned n = 14 * 16;
+
+    for (unsigned i = 0; i < n; ++i)
+    {
+        unsigned short c = bg[i] & 0x7FFF;
+        unsigned short u = gPlttBufferUnfaded[i] & 0x7FFF;
+        if (c == 0) black++;
+        else if (c == 0x7FFF) white++;
+        if (u != 0) coloured++;
+        if (u != 0x7FFF) notwhite++;
+    }
+    if (coloured != 0 && black == n)
+    {
+        *amount = 1.0f;
+        rgb[0] = rgb[1] = rgb[2] = 0.0f;
+        return true;
+    }
+    if (notwhite != 0 && white == n)
+    {
+        *amount = 1.0f;
+        rgb[0] = rgb[1] = rgb[2] = 1.0f;
+        return true;
+    }
+    return false;
+}

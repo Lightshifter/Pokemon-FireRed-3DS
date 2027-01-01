@@ -28,6 +28,7 @@
 #include "voxel_atlas.h"
 #ifdef PLATFORM_3DS
 #include "field_weather.h"
+extern bool CtrFade_HeldScreen(float *amount, float rgb[3]);
 #include "palette.h"
 #include "constants/field_weather.h"
 #include "constants/weather.h"
@@ -799,6 +800,9 @@ bool VoxelWorld_ScreenFade(float *amount, float rgb[3])
             count = 3 * 16;
             fading = true;
         }
+        /* Held black/white with the fade control idle (whiteout, warp hold). */
+        if (!fading && !gMain.inBattle && CtrFade_HeldScreen(amount, rgb))
+            return true;
         if (!fading || memcmp(shown, unfaded, count * sizeof(u16)) == 0)
             return false;
         FadeFit(shown, unfaded, count, amount, rgb);
