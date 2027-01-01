@@ -225,6 +225,16 @@ static unsigned long long sSolidStart;
  */
 
 
+/* Scale a channel with rounding; keep every active channel lit. */
+static unsigned char __attribute__((noinline)) ScaleLed(unsigned char c, int level)
+{
+    int v;
+    if (!c)
+        return 0;
+    v = (c * level + 12800) / 25600;
+    return (unsigned char)(v < 1 ? 1 : v);
+}
+
 static void Apply(int want)
 {
     MCU_InfoLedPattern p;
@@ -265,8 +275,7 @@ static void Apply(int want)
         }
         else if (want == 5)
         {
-            int tri = i < 16 ? i : 31 - i;
-            r = (unsigned char)(16 + tri * 7);
+            r = 121; /* The low-HP red base; scaled below. */
         }
         else if (want == 6) { r = 180; g = 120; b = 8; }
         else if (want == 7)
@@ -277,14 +286,24 @@ static void Apply(int want)
             b = (unsigned char)tri;
         }
         else if (want == 8) { r = 70; g = 0; b = 90; }
-        if (breathe)
+        if (breathe || want == 5)
         {
             int tri = i <= 16 ? 16 - i : i - 16;
-            /* Fade from full down to off and back; the middle stays off. */
-            tri = tri > 4 ? tri - 4 : 0;
-            r = (unsigned char)(r * tri * tri / 144);
-            g = (unsigned char)(g * tri * tri / 144);
-            b = (unsigned char)(b * tri * tri / 144);
+            int smooth, level;
+            /* Smoothstep curve; level is a percentage scaled by 256. */
+            smooth = tri * tri * (48 - 2 * tri) / 16;
+            level = 20 * 256 + 60 * smooth;
+            if (want == 5)
+                r = 121;
+            r = ScaleLed(r, level);
+            g = ScaleLed(g, level);
+            b = ScaleLed(b, level);
+        }
+        else if (want >= 1 && want <= 3)
+        {
+            r = ScaleLed(r, 80 * 256);
+            g = ScaleLed(g, 80 * 256);
+            b = ScaleLed(b, 80 * 256);
         }
         p.redPattern[i] = r;
         p.greenPattern[i] = g;
