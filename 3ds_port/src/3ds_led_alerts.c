@@ -216,14 +216,29 @@ int CtrLedAlert_Desired(int catchBusy)
 
 static unsigned char sShown;
 static unsigned char sShownInit;
+static unsigned long long sSolidStart;
+
+/*
+ * Type breathing: after 3000 real ms of solid colour, send one looping
+ * hardware pattern (9 green, 10 amber, 11 red). libctru: each frame lasts
+ * (ticksPerFrame + 1) / 512 s. 32 * 80 / 512 = 5 s per cycle.
+ */
+
 
 static void Apply(int want)
 {
     MCU_InfoLedPattern p;
     int i;
+    int breathe = want >= 9 && want <= 11;
     memset(&p, 0, sizeof(p));
     p.animation.numLastFrameRepeats = 0xFF;
     p.animation.ticksPerFrame = 1;
+    if (breathe)
+    {
+        want -= 8;
+        p.animation.ticksPerFrame = 79;
+        p.animation.frameTransitionDelay = 79;
+    }
     if (want == 4 || want == 5 || want == 7)
     {
         p.animation.ticksPerFrame = (want == 5) ? 16 : (want == 4 ? 4 : 6);
@@ -259,6 +274,15 @@ static void Apply(int want)
             b = (unsigned char)tri;
         }
         else if (want == 8) { r = 70; g = 0; b = 90; }
+        if (breathe)
+        {
+            int tri = i <= 16 ? 16 - i : i - 16;
+            /* Fade from full down to off and back; the middle stays off. */
+            tri = tri > 4 ? tri - 4 : 0;
+            r = (unsigned char)(r * tri * tri / 144);
+            g = (unsigned char)(g * tri * tri / 144);
+            b = (unsigned char)(b * tri * tri / 144);
+        }
         p.redPattern[i] = r;
         p.greenPattern[i] = g;
         p.bluePattern[i] = b;
@@ -278,12 +302,26 @@ int CtrLedAlert_Tick(int catchBusy, int mcuOk)
     want = CtrLedAlert_Desired(0);
     if (want < 0)
         return 0;
-    if (!sShownInit || want != sShown)
     {
-        sShownInit = 1;
-        sShown = (unsigned char)want;
-        if (mcuOk)
-            Apply(want);
+        int current = sShown;
+        if (current >= 9 && current <= 11)
+            current -= 8;
+        if (!sShownInit || want != current)
+        {
+            sShownInit = 1;
+            sShown = (unsigned char)want;
+            if (want >= 1 && want <= 3)
+                sSolidStart = CtrPlatform_Milliseconds();
+            if (mcuOk)
+                Apply(want);
+        }
+        else if (sShown >= 1 && sShown <= 3 &&
+                 CtrPlatform_Milliseconds() - sSolidStart >= 3000)
+        {
+            sShown += 8;
+            if (mcuOk)
+                Apply(sShown);
+        }
     }
     return want > 0;
 }
