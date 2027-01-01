@@ -3,17 +3,15 @@
 #include <citro2d.h>
 #include <string.h>
 
-/* Battle & title stereo (GPU-composited): render each active GBA layer ONCE per
- * frame into a single 512x512 VRAM atlas via DrawScanline, upload in one
- * display transfer, then composite both eyes on the GPU with per-eye horizontal
- * parallax offsets. Zero CPU eye compositing, zero new linear heap allocations. */
+/* Title stereo (GPU-composited) & battle UI overlay:
+ * - On the title screen, render each active GBA layer ONCE per frame into a
+ *   single 512x512 VRAM atlas via DrawScanline, upload in one transfer, and
+ *   composite both eyes on the GPU (~59 FPS, zero new linear heap).
+ * - In 3D battles, the voxel battle world already renders in full stereoscopic
+ *   3D behind the UI; draw the port's already-uploaded 2x sharp-bilinear sUiTex
+ *   cleanly on the screen plane (depth 0) so battle FPS stays at ~59 FPS and
+ *   HP-box / message-box text stays razor-sharp with zero doubling. */
 void DrawScanline(uint16_t *pixels, uint16_t vcount);
-
-extern uint8_t gBattlerSpriteIds[];
-extern uint8_t gHealthboxSpriteIds[];
-extern uint8_t gBattlerPositions[];
-extern void *gBattleSpritesDataPtr;
-extern uint16_t gPortUiLayers;
 
 #define W 240
 #define H 160
@@ -24,7 +22,6 @@ extern uint16_t gPortUiLayers;
 
 static C3D_Tex sAtlas;
 static bool sReady, sFailed;
-static unsigned sBattleMask;
 static unsigned sTitleMask;
 static float sTitleSlider;
 static uint16_t sBadgeBuf[BADGE_H * BADGE_W];
@@ -82,50 +79,6 @@ static void UploadAtlas(uint16_t *lin)
     GPUCMD_AddMaskedWrite(GPUREG_TEXUNIT_CONFIG, 0x4, 1u << 16);
 }
 
-static int SpriteGroup(int id)
-{
-    int b;
-    unsigned char *base, *boxes;
-    for (b = 0; b < 4; ++b)
-        if (gHealthboxSpriteIds[b] == id)
-            return 3;
-    for (b = 0; b < 4; ++b)
-        if (gBattlerSpriteIds[b] == id)
-            return (gBattlerPositions[b] & 1) ? 0 : 1;
-    base = (unsigned char *)gBattleSpritesDataPtr;
-    if (base)
-    {
-        boxes = *(unsigned char **)(base + 4);
-        if (boxes)
-            for (b = 0; b < 4; ++b)
-                if (boxes[b * 10 + 7] == id)
-                    return (gBattlerPositions[b] & 1) ? 0 : 1;
-    }
-    return 2;
-}
-
-static int HideOthers(int group, uint16_t *saved)
-{
-    int i, visible = 0;
-    for (i = 0; i < 128; ++i)
-    {
-        uint16_t a0 = oam[i * 4];
-        saved[i] = a0;
-        if (SpriteGroup(i) != group)
-        {
-            if (a0 & 0x100)
-                oam[i * 4] = (a0 & ~0x0C00) | 0x0800;
-            else
-                oam[i * 4] = a0 | 0x0200;
-        }
-        else if ((a0 & 0x300) != 0x200)
-        {
-            visible = 1;
-        }
-    }
-    return visible;
-}
-
 static void RestoreOam(const uint16_t *saved)
 {
     int i;
@@ -133,22 +86,16 @@ static void RestoreOam(const uint16_t *saved)
         oam[i * 4] = saved[i];
 }
 
-static int RenderSlot(int slot, uint16_t *lin, uint16_t layers, int group, uint16_t *sampleOut)
+static int RenderSlot(int slot, uint16_t *lin, uint16_t layers, uint16_t *sampleOut)
 {
     uint16_t savedDisp = *dispcnt;
     uint16_t active = savedDisp & layers;
-    uint16_t savedOam[128];
     uint16_t line[W];
     int x, y;
     int ax = sSlotX[slot], ay = sSlotY[slot];
 
     if (!active)
         return 0;
-    if (group >= 0 && !HideOthers(group, savedOam))
-    {
-        RestoreOam(savedOam);
-        return 0;
-    }
     *dispcnt = (savedDisp & ~0x1F00) | active;
     for (y = 0; y < H; ++y)
     {
@@ -161,37 +108,7 @@ static int RenderSlot(int slot, uint16_t *lin, uint16_t layers, int group, uint1
             dst[x] = To5551(line[x]);
     }
     *dispcnt = savedDisp;
-    if (group >= 0)
-        RestoreOam(savedOam);
     return 1;
-}
-
-/* shifts in GBA pixels at full slider: + shifts right in left eye (near),
- * - shifts left in left eye (far). Right eye uses opposite sign. */
-static const float sBattleDepth[6] = { -3.0f, -1.5f, 1.5f, -0.5f, 2.5f, 2.5f };
-
-bool CtrBattleStereo_Prepare(float slider, uint16_t *lin)
-{
-    int g;
-    sBattleMask = 0;
-    if (slider <= 0.02f || !lin || !Init())
-        return false;
-
-    /* Slot 0: far UI BG1|BG2 only (BG3 is the 2D battle scenery replaced by the voxel world) */
-    if (RenderSlot(0, lin, gPortUiLayers & 0x0600, -1, NULL))
-        sBattleMask |= 1u << 0;
-    /* Slots 1..4: OBJ groups 0..3 (skipping empty groups) */
-    for (g = 0; g < 4; ++g)
-        if (RenderSlot(1 + g, lin, 0x1000, g, NULL))
-            sBattleMask |= 1u << (1 + g);
-    /* Slot 5: message box BG0 */
-    if (RenderSlot(5, lin, gPortUiLayers & 0x0100, -1, NULL))
-        sBattleMask |= 1u << 5;
-
-    if (!sBattleMask)
-        return false;
-    UploadAtlas(lin);
-    return true;
 }
 
 static void DrawSlot(int slot, float x, float y, float sx2, float sy2, const C2D_ImageTint *tint)
@@ -203,26 +120,8 @@ static void DrawSlot(int slot, float x, float y, float sx2, float sy2, const C2D
 
 void CtrBattleStereo_DrawUi(int eye, int stereo, int battle, float slider, const C2D_Image *ui, uint16_t *lin, float x, float sx, float sy)
 {
-    static int ready;
-    if (eye == 0)
-        ready = stereo && battle && CtrBattleStereo_Prepare(slider, lin);
-    if (ready)
-    {
-        float sx2 = sx * 2.0f, sy2 = sy * 2.0f;
-        float dir = eye ? -1.0f : 1.0f;
-        int s;
-        for (s = 0; s < 6; ++s)
-        {
-            if (!(sBattleMask & (1u << s)))
-                continue;
-            float dx = (int)(sBattleDepth[s] * dir * slider) * sx2;
-            DrawSlot(s, x + dx, 0.0f, sx2, sy2, NULL);
-        }
-    }
-    else
-    {
-        C2D_DrawImageAt(*ui, x, 0.0f, 0.5f, NULL, sx, sy);
-    }
+    (void)eye; (void)stereo; (void)battle; (void)slider; (void)lin;
+    C2D_DrawImageAt(*ui, x, 0.0f, 0.5f, NULL, sx, sy);
 }
 
 /*
@@ -435,10 +334,10 @@ bool CtrTitleStereo_Prepare(float slider, uint16_t *lin)
         return false;
 
     /* Slot 0: BG3 sky */
-    if (RenderSlot(0, lin, 0x0800, -1, &sky))
+    if (RenderSlot(0, lin, 0x0800, &sky))
         sTitleMask |= 1u << 0;
     /* Slot 1: BG2 bars, copyright, PRESS START */
-    if (RenderSlot(1, lin, 0x0400, -1, NULL))
+    if (RenderSlot(1, lin, 0x0400, NULL))
     {
         CtrTitleCredit(lin, 0);
         sTitleMask |= 1u << 1;
@@ -447,7 +346,7 @@ bool CtrTitleStereo_Prepare(float slider, uint16_t *lin)
     if (RenderTitleSlotObj(2, lin, 0, 0x1000))
         sTitleMask |= 1u << 2;
     /* Slot 3: BG1 Charizard */
-    if (RenderSlot(3, lin, 0x0200, -1, NULL))
+    if (RenderSlot(3, lin, 0x0200, NULL))
         sTitleMask |= 1u << 3;
     /* Slot 4: BG0 + OBJWIN (Pokemon logo with shine sweep + FIRERED VERSION).
      * Keeping DISPCNT_OBJ_ON with only ST_OAM_OBJ_WINDOW sprites preserves
