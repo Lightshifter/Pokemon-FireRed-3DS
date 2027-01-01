@@ -231,7 +231,6 @@ static void Apply(int want)
     int i;
     int breathe = want >= 9 && want <= 11;
     memset(&p, 0, sizeof(p));
-    p.animation.numLastFrameRepeats = 0xFF;
     p.animation.ticksPerFrame = 1;
     if (breathe)
     {
@@ -239,10 +238,14 @@ static void Apply(int want)
         p.animation.ticksPerFrame = 79;
         p.animation.frameTransitionDelay = 79;
     }
-    if (want == 4 || want == 5 || want == 7)
+    else if (want == 4 || want == 5 || want == 7)
     {
         p.animation.ticksPerFrame = (want == 5) ? 16 : (want == 4 ? 4 : 6);
         p.animation.frameTransitionDelay = (want == 5) ? 8 : 2;
+    }
+    else
+    {
+        p.animation.numLastFrameRepeats = 0xFF;
     }
     for (i = 0; i < 32; ++i)
     {
