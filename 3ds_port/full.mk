@@ -302,7 +302,7 @@ map-includes:
 -include $(BACKEND_OBJS:.o=.d)
 
 build/3ds_soft_video.o: CFLAGS += -Os
-build/3ds_battle_stereo.o: CFLAGS += -Os
+build/3ds_battle_stereo.o: CFLAGS += -Os -fno-tree-sink -fno-if-conversion
 build/3ds_data.o: CFLAGS += -Os -fno-merge-constants
 build/3ds_platform.o: CFLAGS += -Os -fno-merge-constants
 build/3ds_pak.o: CFLAGS += -Os

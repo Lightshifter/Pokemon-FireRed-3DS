@@ -555,11 +555,11 @@ void CtrTitleStereo_DrawBoth(int ready, const C2D_Image *image, C3D_RenderTarget
         {
             float dir = eye ? -1.0f : 1.0f;
             float sl = sTitleSlider;
-            int back = (int)(3.0f * sl + 0.5f);
+            int back = (int)(2.0f * sl + 0.5f);
             DrawSub(image->tex, PK(0, 0), PK(480, 224), NULL, x, 0.0f, sx, sy);
             DrawSub(image->tex, PK(0, 0), PK(480, 224), NULL, x + (-back * dir) * sx2, 0.0f, sx, sy);
             if (sSparkleCount > 0)
-                DrawSub(&sAtlas, PK(0, 128), PK(W, 112), NULL, x + ((int)(1.5f * sl + 0.5f) * dir) * sx2, 0.0f, sx2, sy2);
+                DrawSub(&sAtlas, PK(0, 128), PK(W, 112), NULL, x + ((int)(1.0f * sl + 0.5f) * dir) * sx2, 0.0f, sx2, sy2);
             DrawSprQuads(eye, sl, x, sx, sy);
             DrawSub(image->tex, PK(0, 224), PK(480, 96), NULL, x, 112.0f * sy2, sx, sy);
         }
@@ -647,12 +647,21 @@ void __wrap_DrawFrame(u16 *pixels)
     u16 hidA0[32];
     int hidCount = 0;
 
-    if (inBattle && !sWasBattle)
+    if (!inBattle != !sWasBattle)
     {
-        *(int *)0x007a7ad0 = 0;
+        int *spd = (int *)0x007a7ad0;
+        if (inBattle)
+        {
+            sWasBattle = (u8)(2 | ((*spd & 3) << 2));
+            *spd = 0;
+        }
+        else
+        {
+            *spd = (sWasBattle >> 2) & 3;
+            sWasBattle = 0;
+        }
         gLsSpeedToast = 90;
     }
-    sWasBattle = (u8)inBattle;
 
     if (*(const u8 *)gPortDrawLines)
     {
@@ -667,7 +676,7 @@ void __wrap_DrawFrame(u16 *pixels)
             const u8 *pos = gBattlerPositions;
             int cnt = gBattlersCount, n;
             for (n = 0; n < cnt && n < 4; ++n)
-                HideSpriteOam(ids[n], (pos[n] & 1) ? 2 : 5, hidIdx, hidA0, &hidCount);
+                HideSpriteOam(ids[n], (pos[n] & 1) ? 1 : 2, hidIdx, hidA0, &hidCount);
             if (sSprCount > 0)
                 sSprMode = 1;
         }
@@ -675,10 +684,10 @@ void __wrap_DrawFrame(u16 *pixels)
         {
             const u8 *evo = *(const u8 *const *)0x00742c38;
             int k;
-            HideSpriteOam(evo[0], 4, hidIdx, hidA0, &hidCount);
+            HideSpriteOam(evo[0], 2, hidIdx, hidA0, &hidCount);
             if (evo[1] != evo[0])
-                HideSpriteOam(evo[1], 4, hidIdx, hidA0, &hidCount);
-            for (k = 0; k < 128 && sSparkleCount < 24 && hidCount < 32; ++k)
+                HideSpriteOam(evo[1], 2, hidIdx, hidA0, &hidCount);
+            for (k = 0; k < 128 && sSparkleCount < 24; ++k)
             {
                 u16 a0 = oam[k * 4];
                 if (((a0 >> 8) & 3) == 0 && ((a0 >> 10) & 3) != 2 && !(a0 >> 14) && !(a0 & 0x2000) && (a0 & 0xFF) < 112)
