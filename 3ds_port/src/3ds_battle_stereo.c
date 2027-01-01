@@ -642,7 +642,7 @@ void __real_DrawFrame(u16 *pixels);
 void __wrap_DrawFrame(u16 *pixels)
 {
     const u8 *m = (const u8 *)0x0076bba0;
-    int inBattle = (m[0x439] & 1);
+    int inBattle = (m[0x439] & 2);
     u8 hidIdx[32];
     u16 hidA0[32];
     int hidCount = 0;
@@ -667,7 +667,7 @@ void __wrap_DrawFrame(u16 *pixels)
             const u8 *pos = gBattlerPositions;
             int cnt = gBattlersCount, n;
             for (n = 0; n < cnt && n < 4; ++n)
-                HideSpriteOam(ids[n], (pos[n] & 1) ? 2 : 4, hidIdx, hidA0, &hidCount);
+                HideSpriteOam(ids[n], (pos[n] & 1) ? 2 : 5, hidIdx, hidA0, &hidCount);
             if (sSprCount > 0)
                 sSprMode = 1;
         }
