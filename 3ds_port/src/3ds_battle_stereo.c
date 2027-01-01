@@ -22,8 +22,10 @@ static C3D_Tex sEyeTex[2];
 static Tex3DS_SubTexture sEyeSub;
 static bool sReady, sFailed;
 
-static volatile uint16_t *const dispcnt = (volatile uint16_t *)0x04000000;
-static volatile uint16_t *oam = (volatile uint16_t *)0x07000000;
+extern unsigned char REG_BASE[];
+static volatile uint16_t *const dispcnt = (volatile uint16_t *)REG_BASE;
+extern unsigned char OAM[];
+static volatile uint16_t *oam = (volatile uint16_t *)OAM;
 
 static bool Init(void)
 {
@@ -311,7 +313,8 @@ extern unsigned short gPlttBufferUnfaded[];
 
 bool CtrFade_HeldScreen(float *amount, float rgb[3])
 {
-    const unsigned short *bg = (const unsigned short *)0x05000000;
+    extern unsigned char PLTT[];
+    const unsigned short *bg = (const unsigned short *)PLTT;
     unsigned black = 0, white = 0, coloured = 0, notwhite = 0;
     unsigned n = 14 * 16;
 
@@ -337,4 +340,249 @@ bool CtrFade_HeldScreen(float *amount, float rgb[3])
         return true;
     }
     return false;
+}
+
+#ifndef CTR_TITLE_3D_BADGE
+#define CTR_TITLE_3D_BADGE 1
+#endif
+
+extern void CB2_TitleScreenRun(void);
+extern void CB2_InitTitleScreen(void);
+extern struct Main { void *callback1; void *callback2; } gMain;
+
+static int TitleActive(void)
+{
+    return gMain.callback2 == (void *)CB2_TitleScreenRun
+        || gMain.callback2 == (void *)CB2_InitTitleScreen;
+}
+
+static uint16_t Darken(uint16_t c)
+{
+    unsigned r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
+    r = r * 2 / 5; g = g * 2 / 5; b = b * 2 / 5;
+    return (uint16_t)(0x8000 | r | (g << 5) | (b << 10));
+}
+
+/* Copy opaque source pixels whose predicate holds, shifted. pred: 0 all, 1 logo (y<59), 2 version (y>=59). */
+static void BlitPred(uint16_t *dst, int shift, int pred, int dark)
+{
+    int x, y;
+    for (y = 0; y < H; ++y)
+    {
+        const uint16_t *src = sLayer + y * W;
+        uint16_t *out = dst + y * W;
+        for (x = 0; x < W; ++x)
+        {
+            int sx = x - shift;
+            uint16_t c;
+            if ((unsigned)sx >= W) continue;
+            if (pred == 1 && y >= 59) continue;
+            if (pred == 2 && y < 59) continue;
+            c = src[sx];
+            if (c & 0x8000)
+                out[x] = dark ? Darken(c) : c;
+        }
+    }
+}
+
+static void HideObjExceptWindow(uint16_t *saved, int keepWindow)
+{
+    int i;
+    for (i = 0; i < 128; ++i)
+    {
+        uint16_t a0 = oam[i * 4];
+        int window = ((a0 >> 10) & 3) == 2;
+        saved[i] = a0;
+        if (keepWindow ? !window : window)
+        {
+            if (a0 & 0x100)
+                oam[i * 4] = (a0 & ~0x0C00) | 0x0800;
+            else
+                oam[i * 4] = a0 | 0x0200;
+        }
+    }
+}
+
+static void RenderTitleObj(int keepWindow)
+{
+    uint16_t savedDisp = *dispcnt;
+    uint16_t savedOam[128];
+    int y;
+    HideObjExceptWindow(savedOam, keepWindow);
+    *dispcnt = (savedDisp & ~0x1F00) | 0x1000;
+    for (y = 0; y < H; ++y)
+        DrawScanline(sLayer + y * W, (uint16_t)y);
+    *dispcnt = savedDisp;
+    RestoreOam(savedOam);
+}
+
+static const uint8_t sGlyph3[7] = { 0x1E, 0x01, 0x01, 0x0E, 0x01, 0x01, 0x1E };
+static const uint8_t sGlyphD[7] = { 0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E };
+
+static int BadgeInk(int x, int y)
+{
+    int gx, bit;
+    if (y < 0 || y >= 7) return 0;
+    if (x >= 0 && x < 5)
+    {
+        bit = 4 - x;
+        return (sGlyph3[y] >> bit) & 1;
+    }
+    gx = x - 7;
+    if (gx >= 0 && gx < 5)
+    {
+        bit = 4 - gx;
+        return (sGlyphD[y] >> bit) & 1;
+    }
+    return 0;
+}
+
+static uint16_t Rgb(int r, int g, int b)
+{
+    return (uint16_t)(0x8000 | (r >> 3) | ((g >> 3) << 5) | ((b >> 3) << 10));
+}
+
+static void DrawBadge(uint16_t *dst, int shift, int dark, uint16_t sky)
+{
+    int x, y, dx, dy;
+    int ox = 178 + shift;
+    int oy = 16;
+    uint16_t fill = dark ? Rgb(90, 70, 10) : Rgb(255, 220, 32);
+    uint16_t line = dark ? Rgb(16, 24, 80) : Rgb(36, 64, 196);
+    /* fade badge with the scene: dark sky means the screen is faded */
+    int sr = sky & 31, sg = (sky >> 5) & 31, sb = (sky >> 10) & 31;
+    if (sr + sg + sb < 8)
+        return;
+    for (y = -2; y < 9; ++y)
+        for (x = -2; x < 14; ++x)
+        {
+            int ink = BadgeInk(x, y);
+            int edge = 0;
+            int px = ox + x, py = oy + y;
+            if (!ink)
+            {
+                for (dy = -1; dy <= 1 && !edge; ++dy)
+                    for (dx = -1; dx <= 1; ++dx)
+                        if (BadgeInk(x + dx, y + dy)) edge = 1;
+                if (!edge) continue;
+            }
+            if ((unsigned)px >= W || (unsigned)py >= H) continue;
+            dst[py * W + px] = ink ? fill : line;
+        }
+}
+
+bool CtrTitleStereo_Prepare(float slider)
+{
+    static uint16_t eye[2][W * H];
+    int e, shift;
+    uint16_t sky;
+    if (slider <= 0.02f || !TitleActive() || !Init())
+        return false;
+    if ((*dispcnt & 7) != 0)
+        return false;
+    for (e = 0; e < 2; ++e)
+        memset(eye[e], 0, sizeof(eye[e]));
+
+    /* sky, farthest */
+    RenderMask(0x0800, -1);
+    sky = sLayer[40 * W + 200];
+    for (e = 0; e < 2; ++e)
+    {
+        shift = (int)((e ? 4.5f : -4.5f) * slider);
+        BlitShift(eye[e], shift);
+    }
+    /* bars, copyright, press start: screen plane */
+    RenderMask(0x0400, -1);
+    for (e = 0; e < 2; ++e)
+        BlitShift(eye[e], 0);
+    /* flames */
+    RenderTitleObj(0);
+    for (e = 0; e < 2; ++e)
+    {
+        shift = (int)((e ? 1.6f : -1.6f) * slider);
+        BlitShift(eye[e], shift);
+    }
+    /* Charizard */
+    RenderMask(0x0200, -1);
+    BuildBattlePillow();
+    for (e = 0; e < 2; ++e)
+    {
+        shift = (int)((e ? -1.0f : 1.0f) * slider);
+        BlitPillow(eye[e], shift, e, slider);
+    }
+    /* FIRERED VERSION */
+    RenderMask(0x0100, -1);
+    for (e = 0; e < 2; ++e)
+    {
+        shift = (int)((e ? -2.6f : 2.6f) * slider);
+        BlitPred(eye[e], shift, 2, 0);
+    }
+    /* logo extrusion, then shine window sprites, then logo face with pillow */
+    for (e = 0; e < 2; ++e)
+    {
+        int base = (int)((e ? -3.2f : 3.2f) * slider);
+        BlitPred(eye[e], base - 2, 1, 1);
+        BlitPred(eye[e], base - 1, 1, 1);
+    }
+    {
+        uint16_t savedDisp = *dispcnt;
+        uint16_t savedOam[128];
+        int y;
+        HideObjExceptWindow(savedOam, 1);
+        *dispcnt = (savedDisp & ~0x1F00) | 0x1100;
+        for (y = 0; y < H; ++y)
+            DrawScanline(sLayer + y * W, (uint16_t)y);
+        *dispcnt = savedDisp;
+        RestoreOam(savedOam);
+    }
+    for (e = 0; e < 2; ++e)
+    {
+        shift = (int)((e ? -3.4f : 3.4f) * slider);
+        BlitPred(eye[e], shift, 1, 0);
+    }
+    BuildBattlePillow();
+    for (int k = 59 * W; k < W * H; ++k)
+    {
+        sPillow[k] = 0;
+        sLayer[k] &= 0x7FFF;
+    }
+    for (e = 0; e < 2; ++e)
+    {
+        shift = (int)((e ? -3.6f : 3.6f) * slider);
+        BlitPillow(eye[e], shift, e, slider);
+    }
+#if CTR_TITLE_3D_BADGE
+    for (e = 0; e < 2; ++e)
+    {
+        shift = (int)((e ? -4.6f : 4.6f) * slider);
+        DrawBadge(eye[e], shift + 2, 1, sky);
+        DrawBadge(eye[e], shift + 1, 1, sky);
+        DrawBadge(eye[e], shift, 0, sky);
+    }
+#endif
+    UploadEye(0, eye[0]);
+    UploadEye(1, eye[1]);
+    return true;
+}
+
+int CtrTitleStereo_Wanted(float slider)
+{
+    return slider > 0.02f && TitleActive();
+}
+
+void CtrTitleStereo_DrawBoth(int ready, const C2D_Image *image, C3D_RenderTarget *left, C3D_RenderTarget *right, float x, float sx, float sy)
+{
+    int eye;
+    for (eye = 0; eye < 2; ++eye)
+    {
+        C3D_RenderTarget *target = eye ? right : left;
+        if (eye)
+            C2D_TargetClear(target, C2D_Color32(0, 0, 0, 255));
+        C2D_SceneBegin(target);
+        if (ready)
+            CtrBattleStereo_Draw(eye, x, sx, sy);
+        else
+            C2D_DrawImageAt(*image, x, 0.0f, 0.5f, NULL, sx, sy);
+        C3D_FrameSplit(0);
+    }
 }

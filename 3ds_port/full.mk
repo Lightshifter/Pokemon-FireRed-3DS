@@ -310,3 +310,8 @@ build/root/src/platform/gba_fast_draw.o: $(ROOT)/src/platform/gba_fast_draw.c Ma
 	@mkdir -p $(dir $@)
 	cd $(ROOT) && "$(CC)" $(FULLFLAGS) $(FULLCFLAGS) -E -x c src/platform/gba_fast_draw.c 		| "$(PREPROC)" -i src/platform/gba_fast_draw.c charmap.txt 		| "$(CC)" $(FULLFLAGS) $(FULLCFLAGS) -x c -c -o $(CURDIR)/$@ -
 	/opt/devkitpro/devkitARM/bin/arm-none-eabi-objcopy --globalize-symbol=DrawScanline $@
+
+build/root/src/title_screen.o: $(ROOT)/src/title_screen.c Makefile full.mk
+	@mkdir -p $(dir $@)
+	cd $(ROOT) && "$(CC)" $(FULLFLAGS) $(FULLCFLAGS) -E -x c src/title_screen.c | "$(PREPROC)" -i src/title_screen.c charmap.txt | "$(CC)" $(FULLFLAGS) $(FULLCFLAGS) -x c -c -o $(CURDIR)/$@ -
+	/opt/devkitpro/devkitARM/bin/arm-none-eabi-objcopy --globalize-symbol=CB2_TitleScreenRun $@

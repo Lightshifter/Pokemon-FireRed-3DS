@@ -18,6 +18,9 @@
 #include <citro3d.h>
 #include <citro2d.h>
 void CtrBattleStereo_DrawUi(int eye, int stereo, int battle, float slider, const C2D_Image *ui, float x, float sx, float sy);
+int CtrTitleStereo_Wanted(float slider);
+bool CtrTitleStereo_Prepare(float slider);
+void CtrTitleStereo_DrawBoth(int ready, const C2D_Image *image, C3D_RenderTarget *left, C3D_RenderTarget *right, float x, float sx, float sy);
 #endif
 #include <string.h>
 
@@ -491,6 +494,8 @@ static void GpuPresent(void)
             GpuUpload();
     }
     stereo = stereo && voxel;
+    if (!stereo && sTopRight != NULL && slider > 0.02f && CtrTitleStereo_Wanted(slider))
+        stereo = true;
     if (stereo != sStereo)
     {
         gfxSet3D(stereo);
@@ -583,8 +588,13 @@ static void GpuPresent(void)
         /* A clean 2D picture: the hold is the game side's copy of it now. */
         if (sClean && !sHold)
             sHoldValid = false;
-        C2D_SceneBegin(sTop);
-        C2D_DrawImageAt(image, sPicX, 0.0f, 0.5f, NULL, sPicScaleX / UP, DRAW_SCALE);
+        if (stereo && CtrTitleStereo_Wanted(slider))
+            CtrTitleStereo_DrawBoth(CtrTitleStereo_Prepare(slider), &image, sTop, sTopRight, sPicX, sPicScaleX / UP, DRAW_SCALE);
+        else
+        {
+            C2D_SceneBegin(sTop);
+            C2D_DrawImageAt(image, sPicX, 0.0f, 0.5f, NULL, sPicScaleX / UP, DRAW_SCALE);
+        }
     }
     {
         int toast = CtrSettings_SpeedToast();

@@ -43,6 +43,7 @@ SECTIONS
 		EXCLUDE_FILE(*build/3ds_soft_video.o *build/3ds_battery.o *build/3ds_bottom_screen.o) *(.text)
 		EXCLUDE_FILE(*build/root/* *build/bridge/* *build/voxel/* *build/ctr_voxel.o *build/3ds_soft_video.o *build/3ds_battery.o *build/3ds_bottom_screen.o *.a:) *(.text.*)
 		*build/3ds_battle_stereo.o(.text .text.*)
+		*build/3ds_soft_video.o(.text.DrawSpeedToast)
 		. = 0x7374;
 		EXCLUDE_FILE(*build/3ds_soft_video.o *build/3ds_battery.o *build/3ds_bottom_screen.o *build/3ds_battle_stereo.o) *(.text.*)
 		*build/3ds_soft_video.o(.text)
