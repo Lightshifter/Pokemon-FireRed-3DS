@@ -145,6 +145,8 @@ data-objs: $(patsubst $(ROOT)/%.s,build/root/%.o,$(ROOT_DATA_SRCS)) build/root/d
 # The platform layer's scanline renderer draws every frame (3ds_game_full.c).
 build/root/src/platform/gba_fast_draw.o: FULLCFLAGS += -DRENDERER_FAST_DRAW -O3
 
+
+
 build/root/%.o: $(ROOT)/%.c Makefile full.mk
 	@mkdir -p $(dir $@)
 	cd $(ROOT) && "$(CC)" $(FULLFLAGS) $(FULLCFLAGS) -E -x c $(patsubst $(ROOT)/%,%,$<) \
@@ -303,3 +305,8 @@ build/3ds_battery.o: CFLAGS += -Os
 build/voxel/voxel_entities.o: FULLCFLAGS += -Os
 
 build/3ds_bottom_screen.o: CFLAGS += -Os
+
+build/root/src/platform/gba_fast_draw.o: $(ROOT)/src/platform/gba_fast_draw.c Makefile full.mk
+	@mkdir -p $(dir $@)
+	cd $(ROOT) && "$(CC)" $(FULLFLAGS) $(FULLCFLAGS) -E -x c src/platform/gba_fast_draw.c 		| "$(PREPROC)" -i src/platform/gba_fast_draw.c charmap.txt 		| "$(CC)" $(FULLFLAGS) $(FULLCFLAGS) -x c -c -o $(CURDIR)/$@ -
+	/opt/devkitpro/devkitARM/bin/arm-none-eabi-objcopy --globalize-symbol=DrawScanline $@

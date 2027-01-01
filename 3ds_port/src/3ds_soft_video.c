@@ -17,6 +17,7 @@
 #if CTR_GPU_PRESENT
 #include <citro3d.h>
 #include <citro2d.h>
+void CtrBattleStereo_DrawUi(int eye, int stereo, int battle, float slider, const C2D_Image *ui, float x, float sx, float sy);
 #endif
 #include <string.h>
 
@@ -553,7 +554,7 @@ static void GpuPresent(void)
 #ifndef CTR_NO_UI_OVERLAY
             /* The game's own picture - text boxes, menus, battle sprites -
              * the same in both eyes, on the glass. */
-            C2D_DrawImageAt(ui, sPicX, 0.0f, 0.5f, NULL, sPicScaleX / UP, DRAW_SCALE);
+            CtrBattleStereo_DrawUi(eye, stereo, sBattle.on, slider, &ui, sPicX, sPicScaleX / UP, DRAW_SCALE);
             if (sBanner)
                 BannerEdges();
 #else
