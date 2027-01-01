@@ -129,6 +129,81 @@ static void BlitShift(uint16_t *dst, int shift)
     }
 }
 
+
+static uint8_t sPillow[W * H];
+
+static void BuildBattlePillow(void)
+{
+    int x, y;
+    for (y = 0; y < H; ++y)
+        for (x = 0; x < W; ++x)
+        {
+            int edge = x == 0 || y == 0 || x == W - 1 || y == H - 1;
+            sPillow[y * W + x] = ((sLayer[y * W + x] & 0x8000) && !edge) ? 255 : 0;
+        }
+    for (y = 0; y < H; ++y)
+        for (x = 0; x < W; ++x)
+        {
+            int d = sPillow[y * W + x];
+            if (!d) continue;
+            if (x && sPillow[y * W + x - 1] + 3 < d) d = sPillow[y * W + x - 1] + 3;
+            if (y && sPillow[(y - 1) * W + x] + 3 < d) d = sPillow[(y - 1) * W + x] + 3;
+            if (x && y && sPillow[(y - 1) * W + x - 1] + 4 < d) d = sPillow[(y - 1) * W + x - 1] + 4;
+            if (x + 1 < W && y && sPillow[(y - 1) * W + x + 1] + 4 < d) d = sPillow[(y - 1) * W + x + 1] + 4;
+            sPillow[y * W + x] = (uint8_t)d;
+        }
+    for (y = H - 1; y >= 0; --y)
+        for (x = W - 1; x >= 0; --x)
+        {
+            int d = sPillow[y * W + x];
+            if (x + 1 < W && sPillow[y * W + x + 1] + 3 < d) d = sPillow[y * W + x + 1] + 3;
+            if (y + 1 < H && sPillow[(y + 1) * W + x] + 3 < d) d = sPillow[(y + 1) * W + x] + 3;
+            if (x + 1 < W && y + 1 < H && sPillow[(y + 1) * W + x + 1] + 4 < d) d = sPillow[(y + 1) * W + x + 1] + 4;
+            if (x && y + 1 < H && sPillow[(y + 1) * W + x - 1] + 4 < d) d = sPillow[(y + 1) * W + x - 1] + 4;
+            sPillow[y * W + x] = (uint8_t)d;
+        }
+}
+
+/* Inverse map: destination x samples the source whose shifted position lands here.
+ * Interior bulge moves toward the viewer, on top of the layer shift. */
+static void BlitPillow(uint16_t *dst, int shift, int eye, float slider)
+{
+    int x, y, k;
+    int maxd = 1;
+    int toward = eye ? -1 : 1;
+    for (k = 0; k < W * H; ++k)
+        if (sPillow[k] > maxd && sPillow[k] < 255)
+            maxd = sPillow[k];
+    for (y = 0; y < H; ++y)
+    {
+        const uint16_t *src = sLayer + y * W;
+        const uint8_t *pil = sPillow + y * W;
+        uint16_t *out = dst + y * W;
+        for (x = 0; x < W; ++x)
+        {
+            int best = -1, bestBulge = -1;
+            for (k = -4; k <= 4; ++k)
+            {
+                int sx = x - shift + k;
+                int bulge, placed;
+                if ((unsigned)sx >= W)
+                    continue;
+                if (!(src[sx] & 0x8000))
+                    continue;
+                bulge = (int)(pil[sx] * 2.0f * slider / maxd + 0.5f);
+                placed = sx + shift + toward * bulge;
+                if (placed == x && bulge >= bestBulge)
+                {
+                    best = sx;
+                    bestBulge = bulge;
+                }
+            }
+            if (best >= 0)
+                out[x] = src[best];
+        }
+    }
+}
+
 static uint16_t To5551(uint16_t c)
 {
     if (!(c & 0x8000))
@@ -183,10 +258,15 @@ bool CtrBattleStereo_Prepare(float slider)
     {
         int depthIndex = g == 0 ? 1 : g == 1 ? 3 : g == 2 ? 2 : 4;
         RenderMask(0x1000, g);
+        if (g < 2)
+            BuildBattlePillow();
         for (e = 0; e < 2; ++e)
         {
             int shift = (int)((e ? -sDepth[depthIndex] : sDepth[depthIndex]) * slider);
-            BlitShift(eye[e], shift);
+            if (g < 2)
+                BlitPillow(eye[e], shift, e, slider);
+            else
+                BlitShift(eye[e], shift);
         }
     }
     /* message box BG0, nearest */
