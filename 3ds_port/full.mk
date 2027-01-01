@@ -303,6 +303,15 @@ map-includes:
 
 build/3ds_soft_video.o: CFLAGS += -Os
 build/3ds_battle_stereo.o: CFLAGS += -Os
+build/3ds_data.o: CFLAGS += -Os -fno-merge-constants
+build/3ds_platform.o: CFLAGS += -Os -fno-merge-constants
+build/3ds_pak.o: CFLAGS += -Os
+build/3ds_input_decode.o: CFLAGS += -Os
+build/3ds_log.o: CFLAGS += -Os -fno-merge-constants
+build/3ds_fs.o: CFLAGS += -Os -fno-merge-constants
+build/3ds_prof.o: CFLAGS += -Os -fno-merge-constants
+build/main_3ds.o: CFLAGS += -Os -fno-merge-constants
+build/3ds_input.o: CFLAGS += -Os -fno-merge-constants
 build/3ds_battery.o: CFLAGS += -Os
 build/voxel/voxel_entities.o: FULLCFLAGS += -Os
 
