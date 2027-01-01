@@ -17,9 +17,9 @@
 #if CTR_GPU_PRESENT
 #include <citro3d.h>
 #include <citro2d.h>
-void CtrBattleStereo_DrawUi(int eye, int stereo, int battle, float slider, const C2D_Image *ui, float x, float sx, float sy);
+void CtrBattleStereo_DrawUi(int eye, int stereo, int battle, float slider, const C2D_Image *ui, uint16_t *lin, float x, float sx, float sy);
 int CtrTitleStereo_Wanted(float slider);
-bool CtrTitleStereo_Prepare(float slider);
+bool CtrTitleStereo_Prepare(float slider, uint16_t *lin);
 void CtrTitleStereo_DrawBoth(int ready, const C2D_Image *image, C3D_RenderTarget *left, C3D_RenderTarget *right, float x, float sx, float sy);
 #endif
 #include <string.h>
@@ -559,7 +559,7 @@ static void GpuPresent(void)
 #ifndef CTR_NO_UI_OVERLAY
             /* The game's own picture - text boxes, menus, battle sprites -
              * the same in both eyes, on the glass. */
-            CtrBattleStereo_DrawUi(eye, stereo, sBattle.on, slider, &ui, sPicX, sPicScaleX / UP, DRAW_SCALE);
+            CtrBattleStereo_DrawUi(eye, stereo, sBattle.on, slider, &ui, sLinear, sPicX, sPicScaleX / UP, DRAW_SCALE);
             if (sBanner)
                 BannerEdges();
 #else
@@ -589,7 +589,7 @@ static void GpuPresent(void)
         if (sClean && !sHold)
             sHoldValid = false;
         if (stereo && CtrTitleStereo_Wanted(slider))
-            CtrTitleStereo_DrawBoth(CtrTitleStereo_Prepare(slider), &image, sTop, sTopRight, sPicX, sPicScaleX / UP, DRAW_SCALE);
+            CtrTitleStereo_DrawBoth(CtrTitleStereo_Prepare(slider, sUiLinear), &image, sTop, sTopRight, sPicX, sPicScaleX / UP, DRAW_SCALE);
         else
         {
             C2D_SceneBegin(sTop);

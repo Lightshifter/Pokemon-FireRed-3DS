@@ -3,21 +3,24 @@
 #include <citro2d.h>
 #include <string.h>
 
-/* Battle stereo: split the battle UI into depth layers and shift each eye.
- * DrawScanline is the port's scanline renderer, globalised without changing it. */
+/* Battle & title stereo: split the 2D GBA picture into depth layers and shift
+ * each eye. DrawScanline is the port's scanline renderer, globalised without
+ * changing it. */
 void DrawScanline(uint16_t *pixels, uint16_t vcount);
 
 extern uint8_t gBattlerSpriteIds[];
 extern uint8_t gHealthboxSpriteIds[];
 extern uint8_t gBattlerPositions[];
 extern void *gBattleSpritesDataPtr;
+extern uint16_t gPortUiLayers;
 
 #define W 240
 #define H 160
-#define TEX 512
+#define TEX 256
 
-static uint16_t *sLayer;
-static uint16_t *sEyeLin[2];
+static uint16_t sLayer[W * H];
+static uint16_t sEye[2][W * H];
+static uint8_t sPillow[W * H];
 static C3D_Tex sEyeTex[2];
 static Tex3DS_SubTexture sEyeSub;
 static bool sReady, sFailed;
@@ -25,25 +28,24 @@ static bool sReady, sFailed;
 extern unsigned char REG_BASE[];
 static volatile uint16_t *const dispcnt = (volatile uint16_t *)REG_BASE;
 extern unsigned char OAM[];
-static volatile uint16_t *oam = (volatile uint16_t *)OAM;
+static volatile uint16_t *const oam = (volatile uint16_t *)OAM;
 
 static bool Init(void)
 {
+    int i;
     if (sReady) return true;
     if (sFailed) return false;
-    sLayer = linearAlloc(W * H * sizeof(uint16_t));
-    sEyeLin[0] = linearAlloc(TEX * 256 * sizeof(uint16_t));
-    sEyeLin[1] = linearAlloc(TEX * 256 * sizeof(uint16_t));
-    if (!sLayer || !sEyeLin[0] || !sEyeLin[1]
-        || !C3D_TexInit(&sEyeTex[0], TEX, 256, GPU_RGBA5551)
-        || !C3D_TexInit(&sEyeTex[1], TEX, 256, GPU_RGBA5551))
+    for (i = 0; i < 2; ++i)
     {
-        sFailed = true;
-        return false;
+        if (!C3D_TexInitVRAM(&sEyeTex[i], TEX, TEX, GPU_RGBA5551)
+            && !C3D_TexInit(&sEyeTex[i], TEX, TEX, GPU_RGBA5551))
+        {
+            sFailed = true;
+            return false;
+        }
+        C3D_TexSetFilter(&sEyeTex[i], GPU_NEAREST, GPU_NEAREST);
     }
-    C3D_TexSetFilter(&sEyeTex[0], GPU_NEAREST, GPU_NEAREST);
-    C3D_TexSetFilter(&sEyeTex[1], GPU_NEAREST, GPU_NEAREST);
-    sEyeSub = (Tex3DS_SubTexture){ W * 2, H * 2, 0.0f, 1.0f, (W * 2) / (float)TEX, 1.0f - (H * 2) / 256.0f };
+    sEyeSub = (Tex3DS_SubTexture){ W, H, 0.0f, 1.0f, W / (float)TEX, 1.0f - H / (float)TEX };
     sReady = true;
     return true;
 }
@@ -96,22 +98,27 @@ static void RestoreOam(const uint16_t *saved)
         oam[i * 4] = saved[i];
 }
 
-static void RenderMask(uint16_t layers, int group)
+static int RenderMask(uint16_t layers, int group)
 {
     uint16_t savedDisp = *dispcnt;
+    uint16_t active = savedDisp & layers;
     uint16_t savedOam[128];
     int y;
+    if (!active)
+        return 0;
+    memset(sLayer, 0, sizeof(sLayer));
     if (group >= 0)
         HideOthers(group, savedOam);
-    *dispcnt = (savedDisp & ~(0x1F00)) | layers;
+    *dispcnt = (savedDisp & ~0x1F00) | active;
     for (y = 0; y < H; ++y)
         DrawScanline(sLayer + y * W, (uint16_t)y);
     *dispcnt = savedDisp;
     if (group >= 0)
         RestoreOam(savedOam);
+    return 1;
 }
 
-static void BlitShift(uint16_t *dst, int shift)
+static void BlitShift(uint16_t *dst, int shift, int clamp)
 {
     int x, y;
     for (y = 0; y < H; ++y)
@@ -123,16 +130,17 @@ static void BlitShift(uint16_t *dst, int shift)
             int sx = x - shift;
             uint16_t c;
             if ((unsigned)sx >= W)
-                continue;
+            {
+                if (!clamp)
+                    continue;
+                sx = sx < 0 ? 0 : W - 1;
+            }
             c = src[sx];
             if (c & 0x8000)
                 out[x] = c;
         }
     }
 }
-
-
-static uint8_t sPillow[W * H];
 
 static void BuildBattlePillow(void)
 {
@@ -158,6 +166,7 @@ static void BuildBattlePillow(void)
         for (x = W - 1; x >= 0; --x)
         {
             int d = sPillow[y * W + x];
+            if (!d) continue;
             if (x + 1 < W && sPillow[y * W + x + 1] + 3 < d) d = sPillow[y * W + x + 1] + 3;
             if (y + 1 < H && sPillow[(y + 1) * W + x] + 3 < d) d = sPillow[(y + 1) * W + x] + 3;
             if (x + 1 < W && y + 1 < H && sPillow[(y + 1) * W + x + 1] + 4 < d) d = sPillow[(y + 1) * W + x + 1] + 4;
@@ -213,87 +222,91 @@ static uint16_t To5551(uint16_t c)
     return (uint16_t)(((c & 31) << 11) | (((c >> 5) & 31) << 6) | (((c >> 10) & 31) << 1) | 1);
 }
 
-static void UploadEye(int eye, const uint16_t *src)
+static void UploadEye(int eye, const uint16_t *src, uint16_t *lin)
 {
     int x, y;
-    uint16_t *lin = sEyeLin[eye];
     for (y = 0; y < H; ++y)
     {
-        uint16_t *r0 = lin + (y * 2) * TEX;
-        uint16_t *r1 = r0 + TEX;
+        uint16_t *row = lin + y * TEX;
+        const uint16_t *in = src + y * W;
         for (x = 0; x < W; ++x)
-        {
-            uint16_t c = To5551(src[y * W + x]);
-            r0[x * 2] = r1[x * 2] = c;
-            r0[x * 2 + 1] = r1[x * 2 + 1] = c;
-        }
+            row[x] = To5551(in[x]);
     }
-    GSPGPU_FlushDataCache(lin, TEX * 256 * sizeof(uint16_t));
-    C3D_SyncDisplayTransfer((u32 *)lin, GX_BUFFER_DIM(TEX, 256),
-                            (u32 *)sEyeTex[eye].data, GX_BUFFER_DIM(TEX, 256),
+    GSPGPU_FlushDataCache(lin, TEX * H * sizeof(uint16_t));
+    C3D_SyncDisplayTransfer((u32 *)lin, GX_BUFFER_DIM(TEX, TEX),
+                            (u32 *)sEyeTex[eye].data, GX_BUFFER_DIM(TEX, TEX),
                             GX_TRANSFER_FLIP_VERT(0) | GX_TRANSFER_OUT_TILED(1) | GX_TRANSFER_RAW_COPY(0) |
                             GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGB5A1) | GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB5A1) |
                             GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO));
+}
+
+static void UploadBoth(uint16_t *lin)
+{
+    UploadEye(0, sEye[0], lin);
+    UploadEye(1, sEye[1], lin + TEX * TEX);
+    GPUCMD_AddMaskedWrite(GPUREG_TEXUNIT_CONFIG, 0x4, 1u << 16);
 }
 
 /* shifts in GBA pixels at full slider: + is toward the right of that eye's source.
  * left eye: far moves left (negative), near moves right. */
 static const float sDepth[5] = { -3.0f, -1.5f, -0.5f, 1.5f, 2.5f };
 
-bool CtrBattleStereo_Prepare(float slider)
+bool CtrBattleStereo_Prepare(float slider, uint16_t *lin)
 {
-    static uint16_t eye[2][W * H];
     int e, g;
-    if (slider <= 0.02f || !Init())
+    if (slider <= 0.02f || !lin || !Init())
         return false;
-    for (e = 0; e < 2; ++e)
-        memset(eye[e], 0, sizeof(eye[e]));
+    memset(sEye, 0, sizeof(sEye));
 
-    /* far background layers that are in the UI: BG1, BG2, BG3 */
-    RenderMask(0x0E00, -1);
-    for (e = 0; e < 2; ++e)
+    /* far UI layers: BG1, BG2 only (BG3 is the 2D battle scenery replaced by the voxel world) */
+    if (RenderMask(gPortUiLayers & 0x0600, -1))
     {
-        int shift = (int)((e ? -sDepth[0] : sDepth[0]) * slider);
-        BlitShift(eye[e], shift);
+        for (e = 0; e < 2; ++e)
+        {
+            int shift = (int)((e ? -sDepth[0] : sDepth[0]) * slider);
+            BlitShift(sEye[e], shift, 0);
+        }
     }
     for (g = 0; g < 4; ++g)
     {
         int depthIndex = g == 0 ? 1 : g == 1 ? 3 : g == 2 ? 2 : 4;
-        RenderMask(0x1000, g);
+        if (!RenderMask(0x1000, g))
+            continue;
         if (g < 2)
             BuildBattlePillow();
         for (e = 0; e < 2; ++e)
         {
             int shift = (int)((e ? -sDepth[depthIndex] : sDepth[depthIndex]) * slider);
             if (g < 2)
-                BlitPillow(eye[e], shift, e, slider);
+                BlitPillow(sEye[e], shift, e, slider);
             else
-                BlitShift(eye[e], shift);
+                BlitShift(sEye[e], shift, 0);
         }
     }
     /* message box BG0, nearest */
-    RenderMask(0x0100, -1);
-    for (e = 0; e < 2; ++e)
+    if (RenderMask(gPortUiLayers & 0x0100, -1))
     {
-        int shift = (int)((e ? -sDepth[4] : sDepth[4]) * slider);
-        BlitShift(eye[e], shift);
+        for (e = 0; e < 2; ++e)
+        {
+            int shift = (int)((e ? -sDepth[4] : sDepth[4]) * slider);
+            BlitShift(sEye[e], shift, 0);
+        }
     }
-    UploadEye(0, eye[0]);
-    UploadEye(1, eye[1]);
+    UploadBoth(lin);
     return true;
 }
 
 void CtrBattleStereo_Draw(int eye, float x, float scaleX, float scaleY)
 {
     C2D_Image img = { &sEyeTex[eye], &sEyeSub };
-    C2D_DrawImageAt(img, x, 0.0f, 0.5f, NULL, scaleX, scaleY);
+    C2D_DrawImageAt(img, x, 0.0f, 0.5f, NULL, scaleX * 2.0f, scaleY * 2.0f);
 }
 
-void CtrBattleStereo_DrawUi(int eye, int stereo, int battle, float slider, const C2D_Image *ui, float x, float sx, float sy)
+void CtrBattleStereo_DrawUi(int eye, int stereo, int battle, float slider, const C2D_Image *ui, uint16_t *lin, float x, float sx, float sy)
 {
     static int ready;
     if (eye == 0)
-        ready = stereo && battle && CtrBattleStereo_Prepare(slider);
+        ready = stereo && battle && CtrBattleStereo_Prepare(slider, lin);
     if (ready)
         CtrBattleStereo_Draw(eye, x, sx, sy);
     else
@@ -371,13 +384,13 @@ static void BlitPred(uint16_t *dst, int shift, int pred, int dark)
     {
         const uint16_t *src = sLayer + y * W;
         uint16_t *out = dst + y * W;
+        if (pred == 1 && y >= 59) continue;
+        if (pred == 2 && y < 59) continue;
         for (x = 0; x < W; ++x)
         {
             int sx = x - shift;
             uint16_t c;
             if ((unsigned)sx >= W) continue;
-            if (pred == 1 && y >= 59) continue;
-            if (pred == 2 && y < 59) continue;
             c = src[sx];
             if (c & 0x8000)
                 out[x] = dark ? Darken(c) : c;
@@ -403,17 +416,22 @@ static void HideObjExceptWindow(uint16_t *saved, int keepWindow)
     }
 }
 
-static void RenderTitleObj(int keepWindow)
+static int RenderTitleObj(int keepWindow, uint16_t layers)
 {
     uint16_t savedDisp = *dispcnt;
+    uint16_t active = savedDisp & layers;
     uint16_t savedOam[128];
     int y;
+    if (!active)
+        return 0;
+    memset(sLayer, 0, sizeof(sLayer));
     HideObjExceptWindow(savedOam, keepWindow);
-    *dispcnt = (savedDisp & ~0x1F00) | 0x1000;
+    *dispcnt = (savedDisp & ~0x1F00) | active;
     for (y = 0; y < H; ++y)
         DrawScanline(sLayer + y * W, (uint16_t)y);
     *dispcnt = savedDisp;
     RestoreOam(savedOam);
+    return 1;
 }
 
 static const uint8_t sGlyph3[7] = { 0x1E, 0x01, 0x01, 0x0E, 0x01, 0x01, 0x1E };
@@ -471,97 +489,84 @@ static void DrawBadge(uint16_t *dst, int shift, int dark, uint16_t sky)
         }
 }
 
-bool CtrTitleStereo_Prepare(float slider)
+bool CtrTitleStereo_Prepare(float slider, uint16_t *lin)
 {
-    static uint16_t eye[2][W * H];
     int e, shift;
-    uint16_t sky;
-    if (slider <= 0.02f || !TitleActive() || !Init())
+    uint16_t sky = 0;
+    if (slider <= 0.02f || !lin || !TitleActive() || !Init())
         return false;
-    if ((*dispcnt & 7) != 0)
+    if ((*dispcnt & 7) != 0 || (*dispcnt & 0x0F00) == 0)
         return false;
-    for (e = 0; e < 2; ++e)
-        memset(eye[e], 0, sizeof(eye[e]));
+    memset(sEye, 0, sizeof(sEye));
 
-    /* sky, farthest */
-    RenderMask(0x0800, -1);
-    sky = sLayer[40 * W + 200];
-    for (e = 0; e < 2; ++e)
+    /* sky, farthest (edge-clamped so parallax never exposes black bars) */
+    if (RenderMask(0x0800, -1))
     {
-        shift = (int)((e ? 4.5f : -4.5f) * slider);
-        BlitShift(eye[e], shift);
+        sky = sLayer[40 * W + 200];
+        for (e = 0; e < 2; ++e)
+        {
+            shift = (int)((e ? 4.5f : -4.5f) * slider);
+            BlitShift(sEye[e], shift, 1);
+        }
     }
     /* bars, copyright, press start: screen plane */
-    RenderMask(0x0400, -1);
-    for (e = 0; e < 2; ++e)
-        BlitShift(eye[e], 0);
-    /* flames */
-    RenderTitleObj(0);
-    for (e = 0; e < 2; ++e)
+    if (RenderMask(0x0400, -1))
     {
-        shift = (int)((e ? 1.6f : -1.6f) * slider);
-        BlitShift(eye[e], shift);
+        for (e = 0; e < 2; ++e)
+            BlitShift(sEye[e], 0, 0);
+    }
+    /* flames */
+    if (RenderTitleObj(0, 0x1000))
+    {
+        for (e = 0; e < 2; ++e)
+        {
+            shift = (int)((e ? 1.6f : -1.6f) * slider);
+            BlitShift(sEye[e], shift, 0);
+        }
     }
     /* Charizard */
-    RenderMask(0x0200, -1);
-    BuildBattlePillow();
-    for (e = 0; e < 2; ++e)
+    if (RenderMask(0x0200, -1))
     {
-        shift = (int)((e ? -1.0f : 1.0f) * slider);
-        BlitPillow(eye[e], shift, e, slider);
+        BuildBattlePillow();
+        for (e = 0; e < 2; ++e)
+        {
+            shift = (int)((e ? -1.0f : 1.0f) * slider);
+            BlitPillow(sEye[e], shift, e, slider);
+        }
     }
-    /* FIRERED VERSION */
-    RenderMask(0x0100, -1);
-    for (e = 0; e < 2; ++e)
+    /* FIRERED VERSION + Pokemon logo extrusion + shine sweep + pillow */
+    if (RenderMask(0x0100, -1))
     {
-        shift = (int)((e ? -2.6f : 2.6f) * slider);
-        BlitPred(eye[e], shift, 2, 0);
-    }
-    /* logo extrusion, then shine window sprites, then logo face with pillow */
-    for (e = 0; e < 2; ++e)
-    {
-        int base = (int)((e ? -3.2f : 3.2f) * slider);
-        BlitPred(eye[e], base - 2, 1, 1);
-        BlitPred(eye[e], base - 1, 1, 1);
-    }
-    {
-        uint16_t savedDisp = *dispcnt;
-        uint16_t savedOam[128];
-        int y;
-        HideObjExceptWindow(savedOam, 1);
-        *dispcnt = (savedDisp & ~0x1F00) | 0x1100;
-        for (y = 0; y < H; ++y)
-            DrawScanline(sLayer + y * W, (uint16_t)y);
-        *dispcnt = savedDisp;
-        RestoreOam(savedOam);
-    }
-    for (e = 0; e < 2; ++e)
-    {
-        shift = (int)((e ? -3.4f : 3.4f) * slider);
-        BlitPred(eye[e], shift, 1, 0);
-    }
-    BuildBattlePillow();
-    for (int k = 59 * W; k < W * H; ++k)
-    {
-        sPillow[k] = 0;
-        sLayer[k] &= 0x7FFF;
-    }
-    for (e = 0; e < 2; ++e)
-    {
-        shift = (int)((e ? -3.6f : 3.6f) * slider);
-        BlitPillow(eye[e], shift, e, slider);
+        for (e = 0; e < 2; ++e)
+        {
+            shift = (int)((e ? -2.6f : 2.6f) * slider);
+            BlitPred(sEye[e], shift, 2, 0);
+        }
+        for (e = 0; e < 2; ++e)
+        {
+            int base = (int)((e ? -3.2f : 3.2f) * slider);
+            BlitPred(sEye[e], base - 2, 1, 1);
+            BlitPred(sEye[e], base - 1, 1, 1);
+        }
+        RenderTitleObj(1, 0x1100);
+        memset(sLayer + 59 * W, 0, (H - 59) * W * sizeof(uint16_t));
+        BuildBattlePillow();
+        for (e = 0; e < 2; ++e)
+        {
+            shift = (int)((e ? -3.6f : 3.6f) * slider);
+            BlitPillow(sEye[e], shift, e, slider);
+        }
     }
 #if CTR_TITLE_3D_BADGE
     for (e = 0; e < 2; ++e)
     {
         shift = (int)((e ? -4.6f : 4.6f) * slider);
-        DrawBadge(eye[e], shift + 2, 1, sky);
-        DrawBadge(eye[e], shift + 1, 1, sky);
-        DrawBadge(eye[e], shift, 0, sky);
+        DrawBadge(sEye[e], shift + 2, 1, sky);
+        DrawBadge(sEye[e], shift + 1, 1, sky);
+        DrawBadge(sEye[e], shift, 0, sky);
     }
 #endif
-    UploadEye(0, eye[0]);
-    UploadEye(1, eye[1]);
+    UploadBoth(lin);
     return true;
 }
 
@@ -573,6 +578,7 @@ int CtrTitleStereo_Wanted(float slider)
 void CtrTitleStereo_DrawBoth(int ready, const C2D_Image *image, C3D_RenderTarget *left, C3D_RenderTarget *right, float x, float sx, float sy)
 {
     int eye;
+    C2D_Prepare();
     for (eye = 0; eye < 2; ++eye)
     {
         C3D_RenderTarget *target = eye ? right : left;
