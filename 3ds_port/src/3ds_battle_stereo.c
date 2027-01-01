@@ -447,3 +447,17 @@ void CtrTitleStereo_DrawBoth(int ready, const C2D_Image *image, C3D_RenderTarget
         C3D_FrameSplit(0);
     }
 }
+
+static u8 sWasBattle;
+void __real_DrawFrame(u16 *pixels);
+void __wrap_DrawFrame(u16 *pixels)
+{
+    const u8 *m = (const u8 *)0x0076bba0;
+    int battle = *(const u32 *)(m + 4) == 0x001716bcu && (m[0x439] & 1);
+    if (battle && !sWasBattle) {
+        *(int *)0x007a7ad0 = 0;
+        *(unsigned *)0x009eb3dc = 90;
+    }
+    sWasBattle = (u8)battle;
+    __real_DrawFrame(pixels);
+}

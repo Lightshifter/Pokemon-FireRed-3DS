@@ -123,6 +123,7 @@ build/firered3ds_%.specs: build/firered3ds_%.ld Makefile
 # on a command line, so the object list goes through a response file.
 $(TARGET).elf: $(OBJECTS) build/firered3ds_release.specs
 	@mkdir -p build
+	python3 $(SCRIPTS)/fix_dex_header.py build/root/src/pokedex_screen.o
 	$(file >build/link.rsp,$(OBJECTS))
 	$(CC) $(LDFLAGS) -specs=build/firered3ds_release.specs -Wl,-Map,build/$(TARGET).map @build/link.rsp $(LIBS) -o $@
 

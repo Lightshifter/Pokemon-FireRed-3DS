@@ -94,6 +94,7 @@ LDFLAGS += $(foreach f,$(PROF_WRAPPED) $(SOUND_WRAPPED),-Wl,--wrap=$(f))
 LDFLAGS += -Wl,--wrap=BattlePutTextOnWindow
 LDFLAGS += -Wl,--wrap=InitAndLaunchSpecialAnimation
 LDFLAGS += -Wl,--wrap=PlaySE
+LDFLAGS += -Wl,--wrap=DrawFrame
 BACKEND_OBJS := $(patsubst src/%.c,build/bridge/%.o,$(BACKEND_SRCS))
 
 # The voxel overworld is split along the same SDK boundary as the rest of the
@@ -301,6 +302,7 @@ map-includes:
 -include $(BACKEND_OBJS:.o=.d)
 
 build/3ds_soft_video.o: CFLAGS += -Os
+build/3ds_battle_stereo.o: CFLAGS += -Os
 build/3ds_battery.o: CFLAGS += -Os
 build/voxel/voxel_entities.o: FULLCFLAGS += -Os
 
