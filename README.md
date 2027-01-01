@@ -1,227 +1,197 @@
-<p align="center">
-  <img src="3ds_port/assets/artwork/FireRed%203DS.png" alt="FireRed 3DS" width="560">
-</p>
+![FireRed 3DS: Lightshifter 3D Fork](docs/lightshifter/banner.png)
 
-# Pokémon FireRed 3DS (voxel)
+# FireRed 3DS: Lightshifter 3D Fork
 
-A native Nintendo 3DS port of Pokémon FireRed that uses both screens, with an
-HD-2D style voxel world. It is built from the
-[pret/pokefirered](https://github.com/pret/pokefirered) decompilation on the
-technical groundwork of
-[Pokémon Emerald 3Ds Dual Screen](https://github.com/ZallaxDev/pokeemerald-3Ds-dualscreen).
+<img src="docs/lightshifter/badge-version.svg" alt="version: 1.0"> <img src="docs/lightshifter/badge-console.svg" alt="console: New 3DS / New 3DS XL"> <img src="docs/lightshifter/badge-rom.svg" alt="requires: your own FireRed ROM">
 
-**This repository and its releases do not contain the game.** You need your
-own dump of your own Pokémon FireRed cartridge.
+Stereoscopic 3D, easier battle speeds and helpful LED alerts for Pokémon FireRed on the New Nintendo 3DS.
 
-**Website and web builder:
-[nachogonzalez2001.github.io/Pokemon-FireRed-3DS](https://nachogonzalez2001.github.io/Pokemon-FireRed-3DS/)**,
-to build the game in your browser from your ROM, with nothing to install. Its
-[guide](https://nachogonzalez2001.github.io/Pokemon-FireRed-3DS/guide.html)
-lists where every wild Pokémon lives in this version.
+**[Download v1.0](https://github.com/Lightshifter/Pokemon-FireRed-3DS/releases/tag/v1.0)** · [Install](#install) · [LED guide](#right-hinge-led) · [Saves](#saves)
 
-## Screenshots
+> **This download does not include the game.** You need your own dump of Pokémon FireRed (USA, Rev 1).
 
-<p align="center">
-  <img src="docs/screenshots/dual-screen.png" alt="Cerulean City with Charmeleon following on the top screen, the region map, party and menu on the bottom screen" width="400">
-</p>
+## Credits and inspiration
 
-<table>
-  <tr>
-    <td><img src="docs/screenshots/route-25.png" alt="Route 25 with Eevee following"><br><sub>Route 25</sub></td>
-    <td><img src="docs/screenshots/vermilion.png" alt="Vermilion City harbour with Squirtle following"><br><sub>Vermilion City, morning</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/cerulean-dusk.png" alt="Cerulean City at dusk with Psyduck following"><br><sub>Cerulean City, dusk</sub></td>
-    <td><img src="docs/screenshots/lavender-night.png" alt="Lavender Town at night with Gengar following"><br><sub>Lavender Town, night</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/cinnabar-dusk.png" alt="Cinnabar Island at dusk with Arcanine following"><br><sub>Cinnabar Island, dusk</sub></td>
-    <td><img src="docs/screenshots/fuchsia.png" alt="Fuchsia City with Snorlax following"><br><sub>Fuchsia City</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/viridian-forest.png" alt="Viridian Forest with Butterfree following"><br><sub>Viridian Forest</sub></td>
-    <td><img src="docs/screenshots/mt-moon.png" alt="Mt. Moon with Clefairy following"><br><sub>Mt. Moon</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/silph-co.png" alt="Silph Co. with Porygon following"><br><sub>Silph Co.</sub></td>
-    <td><img src="docs/screenshots/pokemon-mansion.png" alt="Pokémon Mansion with Growlithe following"><br><sub>Pokémon Mansion</sub></td>
-  </tr>
-</table>
+This fork is built on **[Pokémon FireRed 3DS](https://github.com/NachoGonzalez2001/Pokemon-FireRed-3DS) v0.6.0**, published by **[NachoGonzalez2001](https://github.com/NachoGonzalez2001)**.
 
-**Day and night.** Outdoors the light follows the console's clock (or a day
-that passes in 24 minutes, or stays off - OPTIONS > DAY/NIGHT):
+A huge thank-you to **DustZallax / [ZallaxDev](https://github.com/ZallaxDev)**, the creator of **[Pokémon Emerald 3Ds Dual Screen](https://github.com/ZallaxDev/pokeemerald-3Ds-dualscreen)**. That project is the inspiration and technical foundation of the FireRed 3DS port: its 3DS platform layer, audio, dual-screen design, voxel renderer and tools.
 
-<table>
-  <tr>
-    <td><img src="docs/screenshots/pallet-dawn.png" alt="Pallet Town at dawn"><br><sub>Dawn</sub></td>
-    <td><img src="docs/screenshots/pallet-day.png" alt="Pallet Town by day"><br><sub>Day</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/pallet-dusk.png" alt="Pallet Town at dusk"><br><sub>Dusk</sub></td>
-    <td><img src="docs/screenshots/pallet-night.png" alt="Pallet Town at night"><br><sub>Night</sub></td>
-  </tr>
-</table>
+- Thanks to the [pret](https://github.com/pret/pokefirered) team for the FireRed decompilation.
+- Thanks to all the artists and contributors listed in [NOTICE.md](NOTICE.md).
+- Lightshifter added the stereoscopic 3D, battle speed behaviour, LED alerts and the fixes listed below.
+- The original port's features and instructions are in the [upstream README](README-upstream.md).
 
 ## Features
 
-- **The whole game, native on the 3DS**, at the console's own frame rate.
-- **A 3D overworld**: towns, routes, caves and interiors rebuilt in 3D from
-  the game's own drawing - buildings, trees, relief, furniture - with lighting,
-  shadows, a day/night cycle and an adjustable camera. The classic 2D field
-  is one option away.
-- **3D battles** (optional): the battle in front of the voxel world.
-- **A bottom screen made for touch**: region map, party and quick menu keys in
-  the field, with their own touch screens for the battle, the party, the bag,
-  the summary, the trainer card, the Pokédex, the PC's boxes and the fly map,
-  while the top screen keeps the world. Other menus show the game's own
-  picture there and use the console's buttons.
-- **Free movement** (optional): walk any way the circle pad points.
-- **A Pokémon that follows you** in the 3D world: the first of your party
-  walks behind you, in eight directions, in Mystery Dungeon style (see below).
-- **Renewed wild Pokémon**: every non-legendary Pokémon of the first three
-  generations lives somewhere in Kanto or the Sevii Islands, by level and
-  habitat, and the National Pokédex is open from the start.
-- **Visible wild Pokémon** (optional, OPTIONS > VISIBLE WILD): instead of
-  random encounters, up to 2, 4 or 6 wild Pokémon wander the grass, caves and
-  water in Mystery Dungeon style; touch one to battle it.
-- **Mega Evolution**: 48 Mega Evolutions of the first three generations and
-  of Pokémon Legends: Z-A, with the MEGA RING and MEGA STONES found in the
-  story, and renewed Gym Leaders and Elite Four that use them.
-- **Physical/special split** (optional, OPTIONS > MOVE SPLIT): each move is
-  physical or special by itself, as in the later games, instead of by its
-  type; the move pages show its category.
-- **Options**: settings, quality-of-life enhancements (game speed, exp share,
-  reusable TMs, HMs without the move...) and cheats, from the bottom screen.
+| | |
+| --- | --- |
+| **Full stereoscopic 3D** | Depth in the overworld, battles, evolution scenes and the title screen |
+| **ADHD mode** | Battles start at normal speed; your previous speed returns afterwards |
+| **Hinge LED alerts** | Catch results, type matchups, shinies, low health and more |
+| **Battery % + FPS** | Two small badges on the bottom screen |
+| **Performance** | About 59 FPS at 1x with the 3D slider at maximum |
 
-## Install (players)
+## Stereoscopic 3D
 
-**In your browser (any system).** Open the
-[web builder](https://nachogonzalez2001.github.io/Pokemon-FireRed-3DS/build.html),
-choose your ROM (see [Languages](#languages)) and it makes a ZIP with the
-`3ds` folder to copy to the root of the SD card. The ROM is read on your
-device and never uploaded; the first build takes a few minutes.
+![Diagram showing Pokémon in front, text on the screen plane, and the world behind](docs/lightshifter/depth.png)
 
-**On Windows**, the same builder as a program that installs straight to the
-SD card:
+- **Overworld:** characters and the voxel world have depth.
+- **Battles:** Pokémon pop out from the background, with a softer, comfortable depth.
+- **Evolution:** the evolution scene is in 3D too.
+- **Title screen:** stereoscopic, with the credit **LIGHTSHIFTER 3D FORK © 2027**.
+- **3D slider down:** the game returns to 2D.
+- **Text:** the battle HUD stays flat on the screen plane so it is easy to read.
 
-1. Download `FireRed3DS-v<version>-Windows.zip` from the
-   [Releases](../../releases) page and extract it.
-2. Run `FireRed3DS-Builder.exe`, choose your ROM (see
-   [Languages](#languages)) and your 3DS's SD card. The builder generates the game's data from your ROM on your computer
-   and installs it in `/3ds/firered3ds/`. The ROM is never uploaded or copied.
-3. Start the game from the Homebrew Launcher, or install
-   `FireRed3DS-Forwarder.cia` once with FBI for a HOME Menu icon (it starts
-   the installed game, so updates don't need a new CIA).
+## ADHD mode
 
-Needs a 3DS / 2DS family console with custom firmware (Luma3DS). For sound,
-the console needs `/3ds/dspfirm.cdc`, dumped once from your own console with
-the DSP1 homebrew; without it the game plays without sound.
+![Speed diagram: your chosen speed, then 1x at battle start, then your previous speed after the battle](docs/lightshifter/adhd-mode.png)
 
-**On the Azahar emulator**, copy the same `3ds` folder into Azahar's SD folder
-(File > Open Azahar Folder, then `sdmc`) and open
-`sdmc/3ds/firered3ds/FireRed3DS.3dsx`. Sound works there without
-`dspfirm.cdc` (since v0.5.2).
+- Start every battle at **1x**, even if you were exploring faster.
+- Choose a faster speed during the battle if you want, using **OPTIONS > GAME SPEED** or **ZR / ZL**.
+- When the battle ends, the speed you were using **before the battle** comes back.
+- LED alert timings use real time, so they stay the same at 4x.
 
-Saves are in
-`/3ds/firered3ds/firered3ds.sav`, in the GBA's format: the same 128 KB file
-moves between the 3DS, GBA emulators and a cartridge dump. (v0.2.3 converts a
-save from an earlier version once, keeping the original as
-`firered3ds.sav.bak`.)
+## Right-hinge LED
 
-**Linux, macOS or a Chromebook (Linux).** The builder is plain Python: with
-Python 3.11+ and Pillow, use the `payload` folder from the release ZIP and the
-builder's sources from the same version:
+![Colour guide for the right-hinge notification LED](docs/lightshifter/led-legend.png)
 
-```
-git clone --branch v<version> https://github.com/NachoGonzalez2001/Pokemon-FireRed-3DS
-cd Pokemon-FireRed-3DS/builder
-python3 -m firered3ds_builder --payload /path/to/FireRed3DS-v<version>-Windows/payload     build --rom /path/to/firered.gba --output out
-```
+### Catch light
 
-then copy `out/3ds` to the root of the SD card.
+- While the ball shakes, the LED breathes in that ball's colour.
+- **Green:** caught. **Red:** escaped.
 
-**The Pokémon that follows you.** Its sprites come from
-[PMD SpriteCollab](https://github.com/PMDCollab/SpriteCollab), most of them Spike
-Chunsoft's own from the Pokémon Mystery Dungeon games, so this repository and
-its releases do not include them: the builder downloads them while it installs
-(it needs an internet connection for that, once) and writes `followers.bin`
-and `followers-credits.txt`, every artist credited, next to the game. Without
-them the game works the same, without its follower; it can be turned off in
-OPTIONS (3D FOLLOWER).
+| Ball | LED colour |
+| --- | --- |
+| Master Ball | Purple |
+| Ultra Ball | Yellow |
+| Great Ball | Blue |
+| Poké Ball | Red and white |
+| Safari Ball | Green |
 
-### Languages
+### Type advantage
 
-The game comes out in the language of your cartridge. These clean dumps are
-supported, each with its own build in the release; the builder picks it from
-the ROM:
+- **Green:** you have the upper hand.
+- **Amber:** the matchup is even.
+- **Red:** you are at a disadvantage.
+- The colour starts **solid at 80% brightness for 3 seconds**, then gives a **gentle glow between 20% and 80%** over 5-second cycles. It never blacks out, and the colour stays consistent as it dims.
+- It updates when a battle starts and when either Pokémon changes. Every colour change, and every return from another alert, starts with 3 seconds of solid colour.
 
-| Cartridge | Language | SHA-1 |
-|---|---|---|
-| Pokémon FireRed (USA, Rev 1) | English | `dd5945db9b930750cb39d00c84da8571feebf417` |
-| Pokémon Edición Rojo Fuego (Spain) | Spanish | `ab8f6bfe0ccdaf41188cd015c8c74c314d02296a` |
-| Pokémon Version Rouge Feu (France) | French | `fc663907256f06a3a09e2d6b967bc9af4919f111` |
-| Pokémon Feuerrote Edition (Germany) | German | `18a3758ceeef2c77b315144be2c3910d6f1f69fe` |
-| Pokémon Versione Rosso Fuoco (Italy) | Italian | `66a9d415205321376b4318534c0dce5f69d28362` |
+![Timing graph: 3 seconds solid, followed by repeating 5-second breathing cycles](docs/lightshifter/breathing.png)
 
-All the game's text, names and pictures come from your ROM. The port's own
-additions (the Mega Evolution names, abilities, battle messages and the
-dialogue of the Mega Stone and Mega Ring gifts, and the bottom screen) are
-translated in `3ds_port/lang/`. The Easy Chat words stay in English for now.
-Saves work across languages: the save format is the same.
+<details>
+<summary>How the type colour is calculated</summary>
 
-## Build (developers)
+- Uses the game's own type chart and both types of each Pokémon.
+- For each side, find the best multiplier of its types against the other Pokémon.
+- **Score = your best multiplier − the enemy's best multiplier.**
+- Above zero: green. Zero: amber. Below zero: red.
+- This compares types, not the individual moves each Pokémon knows. In double battles, it compares one active Pokémon from each side, preferring the left slot.
 
-The source tree is the pinned decomp plus this project's patches and port:
+</details>
+
+### Other alerts
+
+- **Shiny:** rainbow cycle for about 4 seconds when a wild shiny Pokémon appears.
+- **Low health:** slow red pulse between 20% and 80% brightness while your Pokémon is below 1/5 HP. It never blacks out.
+- **Level up:** quick gold flash.
+- **Evolution:** gold shimmer during the evolution scene.
+- **Legendary:** purple glow during legendary encounters.
+
+**Priority, highest first:** catch → shiny → level up / evolution → low health → legendary → type advantage.
+
+The LED turns off outside battles and evolution scenes.
+
+## Fixes and performance
+
+![About 59 FPS at 1x with maximum 3D; battery percentage and FPS on the bottom screen](docs/lightshifter/performance-badges.png)
+
+- **Pokédex:** fixed a crash caused by the Pokédex header.
+- **Yellow battle text:** fixed battle messages staying yellow after viewing the move list.
+- **Whiteout fade:** the 3D world now fades correctly when the screen fades or goes black or white.
+- **Battle HUD:** clean, readable text without doubled text or seams in 3D.
+- **Performance:** about **59 FPS at 1x** with 3D maxed on a New 3DS XL. Higher game speeds are still available.
+
+## Requirements
+
+- **New Nintendo 3DS** or **New Nintendo 3DS XL**. Tested on a **New 3DS XL (EUR)**.
+- Custom firmware (**Luma3DS**) and **FBI** or the Homebrew Launcher.
+- Your own clean dump of **Pokémon FireRed (USA, Rev 1)**.
+  - SHA-1: `dd5945db9b930750cb39d00c84da8571feebf417`
+- For sound: `/3ds/dspfirm.cdc`, dumped from your own console with DSP1.
+
+## Install
+
+![Install steps: back up your save, build game data from your ROM, add this fork](docs/lightshifter/install.png)
+
+### 1. Back up your save
+
+- Close the game.
+- Copy **`/3ds/firered3ds/firered3ds.sav`** from your SD card to somewhere safe.
+- Optional: keep a copy of your current **`FireRed3DS.3dsx`** too, so you can switch back to the original port.
+
+### 2. Build the game data
+
+- Open the [original FireRed 3DS web builder](https://nachogonzalez2001.github.io/Pokemon-FireRed-3DS/build.html), or use the Windows builder from [upstream v0.6.0](https://github.com/NachoGonzalez2001/Pokemon-FireRed-3DS/releases/tag/v0.6.0).
+- **Use upstream v0.6.0.** This fork uses the same game data as that version.
+- Choose your own ROM and copy the generated `3ds` folder to the root of your SD card.
+- If you already have **upstream v0.6.0** installed, you can keep its data pack.
+- The builder creates `/3ds/firered3ds/firered3ds.pak`. Your ROM stays on your device.
+
+### 3. Add the Lightshifter fork
+
+1. Download **`FireRed3DS.3dsx`** from [this fork's v1.0 release](https://github.com/Lightshifter/Pokemon-FireRed-3DS/releases/tag/v1.0).
+2. Copy it to **`/3ds/firered3ds/FireRed3DS.3dsx`**, replacing the file the builder put there.
+3. Optional: copy **`FireRed3DS.smdh`** into the same folder.
+4. Start the game from the **Homebrew Launcher**.
+
+### HOME Menu icon with FBI QR
+
+The QR code installs a small **forwarder CIA**. It only adds a HOME Menu icon that starts `/3ds/firered3ds/FireRed3DS.3dsx`, so finish steps 1–3 first.
+
+1. Open **FBI**.
+2. Choose **Remote Install → Scan QR Code**.
+3. Scan this code and confirm the install.
+
+<img src="docs/lightshifter/qr-fbi-forwarder.png" alt="FBI QR code for the FireRed 3DS forwarder CIA" width="264">
+
+This is the same unmodified forwarder published with [upstream v0.6.0](https://github.com/NachoGonzalez2001/Pokemon-FireRed-3DS/releases/tag/v0.6.0). If you already installed that forwarder, you do not need to install it again.
+
+## Saves
+
+- **Compatible with upstream FireRed 3DS.** This fork uses the same save file and does not change the save format.
+- Save location: **`/3ds/firered3ds/firered3ds.sav`**.
+- It is the standard 128 KB GBA save, which upstream also supports moving between the 3DS, GBA emulators and cartridges.
+- **Back up your save before installing, updating or switching versions.**
+- To go back to upstream, copy the original v0.6.0 `FireRed3DS.3dsx` back into the same folder.
+
+## Known notes
+
+- This release supports the **English USA Rev 1** ROM only. Upstream's Spanish, French, German and Italian builds are separate.
+- Tested on a European New 3DS XL. Older 3DS and 2DS consoles are not supported by this fork's 3D mode.
+- This fork and upstream share one install folder and one save file. Installing upstream again replaces this fork's executable.
+- The type light is a guide based on Pokémon types. It does not check which moves are available.
+- The LED turns off when you leave a battle or an evolution scene, or when the console goes to sleep.
+- The web builder installs the original upstream executable. Replace that executable with this fork's `FireRed3DS.3dsx` after using it.
+- Downloading optional follower Pokémon sprites needs an internet connection once, as in upstream. The game works without them.
+
+## Build from source
 
 ```sh
-python tools/bootstrap.py --dir C:/fr3ds/upstream     # pret/pokefirered + patches/ + 3ds_port/
-make -C C:/fr3ds/upstream/3ds_port all                 # devkitARM, libctru, citro2d/3d
+python tools/bootstrap.py --dir C:/fr3ds/upstream
+make -C C:/fr3ds/upstream/3ds_port release
 ```
 
-`make all` embeds the game data built from the decomp (a development build);
-`make release` builds the executable alone. `tools/build_release.py` makes a
-release: the recipe the builder rebuilds the data from (`tools/gen_recipe.py`),
-the payload, the standalone builder and an audit that nothing from the game
-is inside (`tools/release_audit.py`).
+- Needs devkitARM, libctru, citro2d and citro3d.
+- `make release` builds the executable that reads the separate game data pack.
+- See the [upstream README](README-upstream.md#build-developers) for more details.
 
-Another language is built from the English tree and that language's ROM, on
-your machine: `tools/lang/lang_overlay.py` finds in the ROM the counterpart of
-every text, name and picture of the English build (by following the pointers
-both ROMs share), and `tools/lang/build_lang.py` turns a copy of the tree into
-that language's and builds it. `tools/build_release.py --lang es=<ROM>` adds
-the language's executable and recipe to the release, in `payload/es/`. The
-overlay holds the ROM's bytes, so it stays on your machine.
+## Licence
 
-| Path | What |
-|---|---|
-| `patches/pokefirered/` | the changes to the decomp, one patch per topic |
-| `3ds_port/` | the 3DS platform layer, renderer, voxel world and bottom screen |
-| `3ds_port/scripts/` | generators of the 3D world from the game's art |
-| `3ds_port/lang/` | the port's own text in each language |
-| `builder/` | the player's builder: ROM to data pack |
-| `tools/` | bootstrap, patch export, release tools |
+- This fork keeps the same licence terms and credits as [upstream](https://github.com/NachoGonzalez2001/Pokemon-FireRed-3DS/blob/v0.6.0/NOTICE.md). Upstream does not provide a single licence for the whole repository.
+- The port code from **ZallaxDev / Pokémon Emerald 3Ds Dual Screen** is under the **MIT License**. See [NOTICE.md](NOTICE.md).
+- Voxel code from **pokeemerald-multiplatform** is under the **MIT License**. See [3ds_port/src/voxel/NOTICE.md](3ds_port/src/voxel/NOTICE.md).
+- Other credited artwork remains under the terms listed in those notices.
+- Keep all copyright and attribution notices when sharing this project.
+- Pokémon and Pokémon FireRed are trademarks of Nintendo, Game Freak, Creatures and The Pokémon Company. This is an unofficial fan project, not affiliated with or endorsed by them.
 
-## Support the project
-
-Pokémon FireRed 3DS is free and always will be. If you enjoy it and want to
-support the time that goes into it, you can make a voluntary donation through
-PayPal. Donations support development only: they do not buy the game, early
-access or anything else, and the releases never include the game.
-
-[![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-00457C?logo=paypal&logoColor=white)](https://www.paypal.com/donate/?hosted_button_id=YRCM45GNZ59XW)
-
-## Acknowledgements
-
-Special thanks to **[ZallaxDev](https://github.com/ZallaxDev)**, creator of
-[Pokémon Emerald 3Ds Dual Screen](https://github.com/ZallaxDev/pokeemerald-3Ds-dualscreen).
-This project stands on that port: its 3DS platform layer, audio, bottom-screen
-design, voxel renderer and tooling are where this one started, and its
-approach to bringing a GBA Pokémon game to both screens of the 3DS made this
-port possible.
-
-Thanks as well to the [pret](https://github.com/pret) team for the
-pokefirered decompilation.
-
-See [NOTICE.md](NOTICE.md) for credits and licences. Pokémon FireRed 3DS is an
-unofficial fan project, not affiliated with or endorsed by Nintendo, Game
-Freak, Creatures or The Pokémon Company.
+The diagrams on this page were made for this fork.
