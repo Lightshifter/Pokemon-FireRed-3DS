@@ -278,6 +278,58 @@ static int TitleActive(void)
         || gMain.callback2 == (void *)CB2_InitTitleScreen;
 }
 
+/* Steady credit beneath PRESS START, left of Charizard. The bitmap uses the
+ * title's pixel font and the unchanged copyright glyph from its artwork. */
+/* CREDIT_BITMAP_BEGIN */
+#define CREDIT_X 8
+#define CREDIT_Y 140
+#define CREDIT_W 139
+#define CREDIT_STRIDE 18
+static const uint8_t sCreditRows[] = {
+    0xc3, 0xbe, 0xed, 0x7d, 0xdb, 0xbe, 0xf7, 0x3d, 0x7c, 0x0f, 0xdf, 0xf7, 0x4c, 0xfc, 0xf1, 0x7d, 0xdf, 0x07,
+    0xc3, 0x86, 0xcd, 0x0c, 0xdb, 0x06, 0x33, 0x6c, 0x60, 0x1b, 0xc3, 0xb6, 0x2d, 0x04, 0x81, 0x6d, 0x18, 0x06,
+    0xc3, 0xb6, 0xcf, 0x7c, 0xdf, 0x1e, 0xf3, 0x3c, 0x78, 0x1b, 0xcf, 0xf6, 0x3c, 0xf4, 0xf1, 0x6d, 0x1f, 0x03,
+    0xc3, 0xb6, 0xcd, 0x60, 0xdb, 0x06, 0x33, 0x2c, 0x60, 0x1b, 0xc3, 0xb6, 0x2c, 0x04, 0x31, 0x6c, 0x03, 0x03,
+    0xdf, 0xbe, 0xcd, 0x7c, 0xdb, 0x06, 0xf3, 0x6d, 0x7c, 0x0f, 0xc3, 0xb7, 0x4d, 0xfc, 0xf1, 0x7d, 0x1f, 0x03
+};
+/* CREDIT_BITMAP_END */
+
+__attribute__((noinline)) void CtrTitleCredit(uint16_t *dst, int flat)
+{
+    if (!TitleActive())
+        return;
+    uint16_t d = *dispcnt;
+    const volatile uint16_t *reg = (const volatile uint16_t *)REG_BASE;
+    extern unsigned char PLTT[];
+    const uint16_t *palette = (const uint16_t *)PLTT;
+    if ((d & 0x0587) != 0x0500 || reg[0x18 / 2] || reg[0x1A / 2])
+        return;
+    dst += flat ? CREDIT_Y * 2 * ATLAS + CREDIT_X * 2 : CREDIT_Y * ATLAS + 256 + CREDIT_X;
+    for (int y = 0; y < 5; ++y)
+    {
+        uint16_t c = palette[240 + (y < 2 ? 10 : y == 2 ? 9 : 8)] | 0x8000;
+        uint16_t colour = To5551(c);
+        if (flat)
+        {
+            unsigned g = (c >> 5) & 31;
+            colour = (uint16_t)(((c & 31) << 11) | (((g << 1) | (g >> 4)) << 5) | ((c >> 10) & 31));
+        }
+        for (int x = 0; x < CREDIT_W; ++x)
+            if (sCreditRows[y * CREDIT_STRIDE + (x >> 3)] & (1 << (x & 7)))
+            {
+                if (flat)
+                {
+                    dst[x * 2] = dst[x * 2 + 1] = colour;
+                    dst[ATLAS + x * 2] = dst[ATLAS + x * 2 + 1] = colour;
+                }
+                else
+                    dst[x] = colour;
+            }
+        dst += flat ? ATLAS * 2 : ATLAS;
+    }
+}
+
+
 static void HideObjExceptWindow(uint16_t *saved, int keepWindow)
 {
     int i;
@@ -387,7 +439,10 @@ bool CtrTitleStereo_Prepare(float slider, uint16_t *lin)
         sTitleMask |= 1u << 0;
     /* Slot 1: BG2 bars, copyright, PRESS START */
     if (RenderSlot(1, lin, 0x0400, -1, NULL))
+    {
+        CtrTitleCredit(lin, 0);
         sTitleMask |= 1u << 1;
+    }
     /* Slot 2: OBJ non-window flames */
     if (RenderTitleSlotObj(2, lin, 0, 0x1000))
         sTitleMask |= 1u << 2;

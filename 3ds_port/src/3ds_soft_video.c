@@ -272,6 +272,7 @@ static void GpuUpload(void)
             row[x] = sLut[src[x] & 0x7FFF];
         DoubleRow(sLinear + y * UP * TEX_DIM, row);
     }
+    { void CtrTitleCredit(uint16_t *dst, int flat); CtrTitleCredit(sLinear, 1); }
     GSPGPU_FlushDataCache(sLinear, TEX_DIM * UP_H * sizeof(uint16_t));
     C3D_SyncDisplayTransfer((u32 *)sLinear, GX_BUFFER_DIM(TEX_DIM, TEX_DIM),
                             (u32 *)sFrameTex.data, GX_BUFFER_DIM(TEX_DIM, TEX_DIM), TILE_TRANSFER_FLAGS);
