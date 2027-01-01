@@ -1,4 +1,4 @@
-![FireRed 3DS: Lightshifter 3D Fork](docs/lightshifter/banner.png)
+![Pokémon FireRed 3D: Lightshifter 3D Fork v1.0](docs/images/01-hero.png)
 
 # FireRed 3DS: Lightshifter 3D Fork
 
@@ -44,6 +44,8 @@ A huge thank-you to **DustZallax / [ZallaxDev](https://github.com/ZallaxDev)**, 
 
 ## ADHD mode
 
+![ADHD mode: explore fast and start every battle at normal speed](docs/images/03-adhd-mode.png)
+
 ![Speed diagram: your chosen speed, then 1x at battle start, then your previous speed after the battle](docs/lightshifter/adhd-mode.png)
 
 - Start every battle at **1x**, even if you were exploring faster.
@@ -52,6 +54,8 @@ A huge thank-you to **DustZallax / [ZallaxDev](https://github.com/ZallaxDev)**, 
 - LED alert timings use real time, so they stay the same at 4x.
 
 ## Right-hinge LED
+
+![Hinge LED alerts guide](docs/images/02-led-guide.png)
 
 ![Colour guide for the right-hinge notification LED](docs/lightshifter/led-legend.png)
 
