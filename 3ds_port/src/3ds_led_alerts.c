@@ -332,60 +332,56 @@ static void Apply(int want)
     MCUHWC_SetInfoLedPattern(&p);
 }
 
-/* Pokemon Center healing machine. Linker wrappers mark the field effect's
- * start, normal end and cleanup. 0 idle, 1 healing, 2 finished (green). */
+/* Pokemon Center healing machine, polled via FieldEffectActiveListContains(25)
+ * (FLDEFF_POKECENTER_HEAL). 0 idle, 1 healing, 2 finished (green), 3 timed out. */
 static unsigned char sHeal;
 static u32 sHealCallback;
 static u32 sHealTime;
 
-extern u8 __real_FldEff_PokecenterHeal(void);
-extern void __real_FieldEffectActiveListRemove(u8 id);
-extern void __real_FieldEffectActiveListClear(void);
-extern void __real_ResetTasks(void);
-
-u8 __wrap_FldEff_PokecenterHeal(void)
-{
-    u8 result = __real_FldEff_PokecenterHeal();
-    sHeal = 1;
-    sHealCallback = *(u32 *)(gMain + 4);
-    sHealTime = (u32)CtrPlatform_Milliseconds();
-    return result;
-}
-
-void __wrap_FieldEffectActiveListRemove(u8 id)
-{
-    __real_FieldEffectActiveListRemove(id);
-    if (id == 25 && sHeal == 1) /* FLDEFF_POKECENTER_HEAL */
-    {
-        sHeal = 2;
-        sHealTime = (u32)CtrPlatform_Milliseconds();
-    }
-}
-
-void __wrap_FieldEffectActiveListClear(void)
-{
-    __real_FieldEffectActiveListClear();
-    sHeal = 0;
-}
-
-void __wrap_ResetTasks(void)
-{
-    __real_ResetTasks();
-    if (sHeal == 1)
-        sHeal = 0;
-}
+extern u8 FieldEffectActiveListContains(u8 id);
 
 static int HealDesired(int want)
 {
-    if (sHeal)
+    u32 now = (u32)CtrPlatform_Milliseconds();
+    u32 cb = *(u32 *)(gMain + 4);
+    int active;
+
+    if ((gMain[0x439] & 2) || InEvolution())
     {
-        u32 elapsed = (u32)CtrPlatform_Milliseconds() - sHealTime;
-        if ((gMain[0x439] & 2) || InEvolution() ||
-            *(u32 *)(gMain + 4) != sHealCallback ||
-            elapsed >= (sHeal == 2 ? 800u : 20000u))
+        sHeal = 0;
+        return want;
+    }
+    active = FieldEffectActiveListContains(25); /* FLDEFF_POKECENTER_HEAL */
+    if (active)
+    {
+        if (sHeal == 0 || sHeal == 2)
+        {
+            sHeal = 1;
+            sHealCallback = cb;
+            sHealTime = now;
+        }
+        else if (sHeal == 1 && (cb != sHealCallback || now - sHealTime >= 20000u))
+            sHeal = 3;
+        return sHeal == 1 ? 12 : want;
+    }
+    if (sHeal == 1)
+    {
+        if (cb == sHealCallback && now - sHealTime < 20000u)
+        {
+            sHeal = 2;
+            sHealTime = now;
+        }
+        else
+            sHeal = 0;
+    }
+    else if (sHeal == 3)
+        sHeal = 0;
+    if (sHeal == 2)
+    {
+        if (cb != sHealCallback || now - sHealTime >= 800u)
             sHeal = 0;
         else
-            return sHeal == 1 ? 12 : 13;
+            return 13;
     }
     return want;
 }
