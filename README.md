@@ -1,12 +1,12 @@
-![Pokémon FireRed 3D: Lightshifter 3D Fork v1.0](docs/images/01-hero.png)
+![Pokémon FireRed 3D: Lightshifter 3D Fork](docs/images/01-hero.png)
 
 # FireRed 3DS: Lightshifter 3D Fork
 
-<img src="docs/lightshifter/badge-version.svg" alt="version: 1.0"> <img src="docs/lightshifter/badge-console.svg" alt="console: New 3DS / New 3DS XL"> <img src="docs/lightshifter/badge-rom.svg" alt="requires: your own FireRed ROM">
+<img src="docs/lightshifter/badge-version.svg" alt="version: 1.1"> <img src="docs/lightshifter/badge-console.svg" alt="console: New 3DS / New 3DS XL"> <img src="docs/lightshifter/badge-rom.svg" alt="requires: your own FireRed ROM">
 
 Stereoscopic 3D, easier battle speeds and helpful LED alerts for Pokémon FireRed on the New Nintendo 3DS.
 
-**[Download v1.0](https://github.com/Lightshifter/Pokemon-FireRed-3DS/releases/tag/v1.0)** · [Install](#install) · [LED guide](#right-hinge-led) · [Saves](#saves)
+**[Download v1.1](https://github.com/Lightshifter/Pokemon-FireRed-3DS/releases/tag/v1.1)** · [Install](#install) · [LED guide](#right-hinge-led) · [Saves](#saves) · [Changelog](#changelog)
 
 > **This download does not include the game.** You need your own dump of Pokémon FireRed (USA, Rev 1).
 
@@ -26,8 +26,8 @@ A huge thank-you to **DustZallax / [ZallaxDev](https://github.com/ZallaxDev)**, 
 | | |
 | --- | --- |
 | **Full stereoscopic 3D** | Depth in the overworld, battles, evolution scenes and the title screen |
-| **ADHD mode** | Battles start at normal speed; your previous speed returns afterwards |
-| **Hinge LED alerts** | Catch results, type matchups, shinies, low health and more |
+| **ADHD mode** | Battles and evolution screens start at normal speed; your previous speed returns afterwards |
+| **Hinge LED alerts** | Catch results, type matchups, shinies, low health, Pokémon Center healing and more |
 | **Battery % + FPS** | Two small badges on the bottom screen |
 | **Performance** | About 59 FPS at 1x with the 3D slider at maximum |
 
@@ -51,6 +51,8 @@ A huge thank-you to **DustZallax / [ZallaxDev](https://github.com/ZallaxDev)**, 
 - Start every battle at **1x**, even if you were exploring faster.
 - Choose a faster speed during the battle if you want, using **OPTIONS > GAME SPEED** or **ZR / ZL**.
 - When the battle ends, the speed you were using **before the battle** comes back.
+- **Evolutions:** every evolution screen automatically drops to **1x**, then returns to your previous speed afterwards. This includes evolutions after a battle, from **Rare Candy**, from **evolution stones** and from **trades**.
+- If one or more Pokémon evolve after a battle, the game stays at 1x through the evolutions and restores the speed from before the battle when the last one ends.
 - LED alert timings use real time, so they stay the same at 4x.
 
 ## Right-hinge LED
@@ -93,6 +95,12 @@ A huge thank-you to **DustZallax / [ZallaxDev](https://github.com/ZallaxDev)**, 
 
 </details>
 
+### Pokémon Center healing
+
+- **Red and white:** while your Poké Balls are on the healing machine, the LED alternates between these colours, like an ambulance.
+- **Green:** when the healing jingle ends, the LED turns green for **0.8 seconds**, then turns off.
+- The light works every time the healing sequence plays, even if your party is already at full HP.
+
 ### Other alerts
 
 - **Shiny:** rainbow cycle for about 4 seconds when a wild shiny Pokémon appears.
@@ -103,7 +111,7 @@ A huge thank-you to **DustZallax / [ZallaxDev](https://github.com/ZallaxDev)**, 
 
 **Priority, highest first:** catch → shiny → level up / evolution → low health → legendary → type advantage.
 
-The LED turns off outside battles and evolution scenes.
+The LED turns off outside battles and evolution scenes, except during the Pokémon Center healing sequence described above.
 
 ## Fixes and performance
 
@@ -143,7 +151,7 @@ The LED turns off outside battles and evolution scenes.
 
 ### 3. Add the Lightshifter fork
 
-1. Download **`FireRed3DS.3dsx`** from [this fork's v1.0 release](https://github.com/Lightshifter/Pokemon-FireRed-3DS/releases/tag/v1.0).
+1. Download **`FireRed3DS.3dsx`** from [this fork's v1.1 release](https://github.com/Lightshifter/Pokemon-FireRed-3DS/releases/tag/v1.1).
 2. Copy it to **`/3ds/firered3ds/FireRed3DS.3dsx`**, replacing the file the builder put there.
 3. Optional: copy **`FireRed3DS.smdh`** into the same folder.
 4. Start the game from the **Homebrew Launcher**.
@@ -158,7 +166,7 @@ The QR code installs a small **forwarder CIA**. It only adds a HOME Menu icon th
 
 <img src="docs/lightshifter/qr-fbi-forwarder.png" alt="FBI QR code for the FireRed 3DS forwarder CIA" width="264">
 
-This is the same unmodified forwarder published with [upstream v0.6.0](https://github.com/NachoGonzalez2001/Pokemon-FireRed-3DS/releases/tag/v0.6.0). If you already installed that forwarder, you do not need to install it again.
+This is the same unmodified forwarder published with [upstream v0.6.0](https://github.com/NachoGonzalez2001/Pokemon-FireRed-3DS/releases/tag/v0.6.0). If you already installed that forwarder, you do not need to install it again. To update from v1.0, replace **`/3ds/firered3ds/FireRed3DS.3dsx`** with this release's file.
 
 ## Saves
 
@@ -174,9 +182,20 @@ This is the same unmodified forwarder published with [upstream v0.6.0](https://g
 - Tested on a European New 3DS XL. Older 3DS and 2DS consoles are not supported by this fork's 3D mode.
 - This fork and upstream share one install folder and one save file. Installing upstream again replaces this fork's executable.
 - The type light is a guide based on Pokémon types. It does not check which moves are available.
-- The LED turns off when you leave a battle or an evolution scene, or when the console goes to sleep.
+- The LED turns off when you leave a battle or an evolution scene, after the Pokémon Center healing light finishes, or when the console goes to sleep.
 - The web builder installs the original upstream executable. Replace that executable with this fork's `FireRed3DS.3dsx` after using it.
 - Downloading optional follower Pokémon sprites needs an internet connection once, as in upstream. The game works without them.
+
+## Changelog
+
+### v1.1 — 2 January 2027
+
+- **ADHD mode for evolutions:** evolution screens automatically drop to **1x** speed, then return to the previous speed afterwards. This covers evolutions after a battle, from Rare Candy, from evolution stones and from trades. If a battle is followed by one or more evolutions, the speed from before the battle returns when the last evolution ends.
+- **Pokémon Center healing light:** the right-hinge LED alternates **red and white**, like an ambulance, while the balls are on the healing machine. When the healing jingle ends, it shows **green for 0.8 seconds**, then turns off. This works even if your party is already at full HP.
+
+### v1.0 — 1 January 2027
+
+- First release of the Lightshifter 3D fork: stereoscopic 3D, ADHD mode for battles, hinge LED alerts, bottom-screen battery and FPS badges, and crash and display fixes. See the [v1.0 release notes](https://github.com/Lightshifter/Pokemon-FireRed-3DS/releases/tag/v1.0).
 
 ## Build from source
 
