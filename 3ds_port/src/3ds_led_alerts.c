@@ -26,7 +26,7 @@ extern u8 gBattleMons[];
 static u32 sPrevEnemyKey;
 static u8 sHavePrev;
 static u8 sLevelPrev;
-static u8 sWasBattle;
+static u8 sLedWasBattle;
 static unsigned long long sShinyUntil;
 static unsigned long long sGoldUntil;
 extern unsigned long long CtrPlatform_Milliseconds(void);
@@ -143,7 +143,7 @@ int CtrLedAlert_Desired(int catchBusy)
     if (!inBattle && !evo)
     {
         sHavePrev = 0;
-        sWasBattle = 0;
+        sLedWasBattle = 0;
         sShinyUntil = 0;
         sGoldUntil = 0;
         sLevelPrev = 0;
@@ -163,9 +163,9 @@ int CtrLedAlert_Desired(int catchBusy)
     pm = Mon(player);
     em = Mon(enemy);
 
-    if (!sWasBattle)
+    if (!sLedWasBattle)
     {
-        sWasBattle = 1;
+        sLedWasBattle = 1;
         sHavePrev = 0;
         sLevelPrev = gLeveledUpInBattle;
     }
@@ -348,3 +348,65 @@ int CtrLedAlert_Tick(int catchBusy, int mcuOk)
     return want > 0;
 }
 
+
+/* ADHD mode speed override for battles and evolution scenes.
+ *
+ * sWasBattle (owned by 3ds_battle_stereo.c):
+ *   bit 0    evolution scene was active on the previous frame
+ *   bit 1    a slow-down session is active (saved speed is valid)
+ *   bits 2-3 speed index to restore when the session ends
+ *
+ * A session starts when a battle starts or an evolution scene starts,
+ * whichever comes first, saving the current speed and forcing 1x.
+ * Entering an evolution scene while a session is already active (a
+ * post-battle evolution, or the next of several evolutions) forces 1x
+ * again but keeps the saved speed. The session ends, restoring the saved
+ * speed, only when neither a battle nor an evolution scene is active, so a
+ * battle followed by evolutions restores the pre-battle speed afterwards.
+ * The player can still change speed manually during a scene.
+ *
+ * An evolution scene is active while sEvoStructPtr is non-NULL (set by
+ * EvolutionScene / TradeEvolutionScene, cleared at the end, including
+ * cancellation with B; it stays set while the move-learning summary screen
+ * is open) or while CB2_BeginEvolutionScene runs (the fade before the
+ * item/Rare Candy evolution scene is set up).
+ */
+extern unsigned char sWasBattle;
+extern unsigned gLsSpeedToast;
+
+void CtrSpeedScene_Tick(void)
+{
+    const u8 *m = (const u8 *)0x0076bba0;
+    int *spd = (int *)0x007a7ad0;
+    int inBattle = (m[0x439] & 2) != 0;
+    int evo = *(const u32 *)(m + 4) == 0x001d3a34u || *(const u32 *)0x00742c38 != 0;
+    int st = sWasBattle;
+    int session = st & 2;
+    int wasEvo = st & 1;
+
+    if (inBattle || evo)
+    {
+        if (!session)
+        {
+            sWasBattle = (u8)(2 | ((*spd & 3) << 2) | evo);
+            *spd = 0;
+            gLsSpeedToast = 90;
+        }
+        else if (evo && !wasEvo)
+        {
+            sWasBattle = (u8)(st | 1);
+            *spd = 0;
+            gLsSpeedToast = 90;
+        }
+        else if (!evo && wasEvo)
+        {
+            sWasBattle = (u8)(st & ~1);
+        }
+    }
+    else if (session)
+    {
+        *spd = (st >> 2) & 3;
+        sWasBattle = 0;
+        gLsSpeedToast = 90;
+    }
+}

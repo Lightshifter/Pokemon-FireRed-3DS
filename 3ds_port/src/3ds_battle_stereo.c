@@ -48,7 +48,8 @@ typedef struct {
 
 static SprSnap sSpr[4];
 static u16 sSparkle[24][3];
-static u8 sSprCount, sSparkleCount, sSprMode, sWasBattle;
+static u8 sSprCount, sSparkleCount, sSprMode;
+u8 sWasBattle;
 static const u8 sObjW[12] = { 8,16,32,64, 16,32,32,64, 8,8,16,32 };
 static const u8 sObjH[12] = { 8,16,32,64, 8,8,16,32, 16,32,32,64 };
 
@@ -638,6 +639,7 @@ static void HideSpriteOam(u8 id, u8 depth, u8 *hidIdx, u16 *hidA0, int *hidCount
     }
 }
 
+void CtrSpeedScene_Tick(void);
 void __real_DrawFrame(u16 *pixels);
 void __wrap_DrawFrame(u16 *pixels)
 {
@@ -647,21 +649,7 @@ void __wrap_DrawFrame(u16 *pixels)
     u16 hidA0[32];
     int hidCount = 0;
 
-    if (!inBattle != !sWasBattle)
-    {
-        int *spd = (int *)0x007a7ad0;
-        if (inBattle)
-        {
-            sWasBattle = (u8)(2 | ((*spd & 3) << 2));
-            *spd = 0;
-        }
-        else
-        {
-            *spd = (sWasBattle >> 2) & 3;
-            sWasBattle = 0;
-        }
-        gLsSpeedToast = 90;
-    }
+    CtrSpeedScene_Tick();
 
     if (*(const u8 *)gPortDrawLines)
     {
