@@ -31,6 +31,10 @@ paths = [
 "3ds_port/assets/artwork/icon_large.png" = "that icon, cropped and scaled to 256x256"
 "3ds_port/assets/artwork/banner-sound.wav" = "HOME Menu banner chime, synthesised for this project"
 
+"docs/images/04-battle.jpg" = "Gameplay mock-up supplied by Lightshifter for v1.1"
+
+"docs/images/05-lavender-town.jpg" = "Gameplay mock-up supplied by Lightshifter for v1.1"
+
 [local_paths]
 paths = []
 

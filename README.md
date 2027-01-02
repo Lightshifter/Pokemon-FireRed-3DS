@@ -6,9 +6,18 @@
 
 Stereoscopic 3D, easier battle speeds and helpful LED alerts for Pokémon FireRed on the New Nintendo 3DS.
 
-**[Download v1.1](https://github.com/Lightshifter/Pokemon-FireRed-3DS/releases/tag/v1.1)** · [Install](#install) · [LED guide](#right-hinge-led) · [Saves](#saves) · [Changelog](#changelog)
+**[Download v1.1](https://github.com/Lightshifter/Pokemon-FireRed-3DS/releases/tag/v1.1)** · [Screenshots](#screenshots) · [Install](#install) · [LED guide](#right-hinge-led) · [Saves](#saves) · [Changelog](#changelog)
 
 > **This download does not include the game.** You need your own dump of Pokémon FireRed (USA, Rev 1).
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/images/04-battle.jpg" alt="Ariados versus Gastly battle on the top screen, with the move menu on the touch screen"><br><b>Battle and touch-screen move menu</b></td>
+    <td align="center" width="50%"><img src="docs/images/05-lavender-town.jpg" alt="Lavender Town on the top screen, with the map and party on the touch screen"><br><b>Lavender Town, map and party</b></td>
+  </tr>
+</table>
 
 ## Credits and inspiration
 
