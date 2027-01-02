@@ -121,20 +121,22 @@ build/firered3ds_%.specs: build/firered3ds_%.ld Makefile
 
 # One object per song puts the link command well past what Windows will accept
 # on a command line, so the object list goes through a response file.
+HEAL_LDFLAGS := -Wl,--wrap=FldEff_PokecenterHeal -Wl,--wrap=FieldEffectActiveListRemove -Wl,--wrap=FieldEffectActiveListClear -Wl,--wrap=ResetTasks
+
 $(TARGET).elf: $(OBJECTS) build/firered3ds_release.specs
 	@mkdir -p build
 	python3 $(SCRIPTS)/fix_dex_header.py build/root/src/pokedex_screen.o
 	python3 scripts/restore_os_align.py
 	/opt/devkitpro/devkitARM/bin/arm-none-eabi-as -mcpu=mpcore -o build/ledpad.o scripts/ledpad.s
 	python3 scripts/place_led.py
-	$(CC) $(LDFLAGS) -specs=build/firered3ds_release.specs -Wl,-Map,build/$(TARGET).map @build/link.rsp $(LIBS) -o $@
+	$(CC) $(LDFLAGS) $(HEAL_LDFLAGS) -specs=build/firered3ds_release.specs -Wl,-Map,build/$(TARGET).map @build/link.rsp $(LIBS) -o $@
 
 build/gamedata_image.elf: $(OBJECTS) build/firered3ds_image.specs
 	@mkdir -p build
 	$(file >build/link.rsp,$(OBJECTS))
 	/opt/devkitpro/devkitARM/bin/arm-none-eabi-as -mcpu=mpcore -o build/ledpad.o scripts/ledpad.s
 	python3 scripts/place_led.py
-	$(CC) $(LDFLAGS) -specs=build/firered3ds_image.specs -Wl,-Map,build/gamedata_image.map @build/link.rsp $(LIBS) -o $@
+	$(CC) $(LDFLAGS) $(HEAL_LDFLAGS) -specs=build/firered3ds_image.specs -Wl,-Map,build/gamedata_image.map @build/link.rsp $(LIBS) -o $@
 
 # A language build (tools/lang/build_lang.py) gives the game's objects that
 # language's text before either link (scripts/lang_patch_objects.py).

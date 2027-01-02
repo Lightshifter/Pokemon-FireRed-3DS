@@ -248,6 +248,12 @@ static void Apply(int want)
         p.animation.ticksPerFrame = 79;
         p.animation.frameTransitionDelay = 79;
     }
+    else if (want == 12)
+    {
+        /* 32 frames * 12 / 512 s = 0.75 s: two colour swaps, 2.67 per second. */
+        p.animation.ticksPerFrame = 11;
+        p.animation.frameTransitionDelay = 11;
+    }
     else if (want == 4 || want == 5 || want == 7)
     {
         p.animation.ticksPerFrame = (want == 5) ? 16 : (want == 4 ? 4 : 6);
@@ -286,6 +292,20 @@ static void Apply(int want)
             b = (unsigned char)tri;
         }
         else if (want == 8) { r = 70; g = 0; b = 90; }
+        else if (want == 12)
+        {
+            int phase = i & 15;
+            int mix = 0;
+            if (phase >= 12)
+            {
+                int k = phase - 11; /* 1..4; the fifth step is the other colour */
+                mix = k * k * (15 - 2 * k) * 204 / 125;
+            }
+            r = 204;
+            g = (unsigned char)(i < 16 ? mix : 204 - mix);
+            b = g;
+        }
+        else if (want == 13) { r = 0; g = 140; b = 14; }
         if (breathe || want == 5)
         {
             int tri = i <= 16 ? 16 - i : i - 16;
@@ -312,6 +332,64 @@ static void Apply(int want)
     MCUHWC_SetInfoLedPattern(&p);
 }
 
+/* Pokemon Center healing machine. Linker wrappers mark the field effect's
+ * start, normal end and cleanup. 0 idle, 1 healing, 2 finished (green). */
+static unsigned char sHeal;
+static u32 sHealCallback;
+static u32 sHealTime;
+
+extern u8 __real_FldEff_PokecenterHeal(void);
+extern void __real_FieldEffectActiveListRemove(u8 id);
+extern void __real_FieldEffectActiveListClear(void);
+extern void __real_ResetTasks(void);
+
+u8 __wrap_FldEff_PokecenterHeal(void)
+{
+    u8 result = __real_FldEff_PokecenterHeal();
+    sHeal = 1;
+    sHealCallback = *(u32 *)(gMain + 4);
+    sHealTime = (u32)CtrPlatform_Milliseconds();
+    return result;
+}
+
+void __wrap_FieldEffectActiveListRemove(u8 id)
+{
+    __real_FieldEffectActiveListRemove(id);
+    if (id == 25 && sHeal == 1) /* FLDEFF_POKECENTER_HEAL */
+    {
+        sHeal = 2;
+        sHealTime = (u32)CtrPlatform_Milliseconds();
+    }
+}
+
+void __wrap_FieldEffectActiveListClear(void)
+{
+    __real_FieldEffectActiveListClear();
+    sHeal = 0;
+}
+
+void __wrap_ResetTasks(void)
+{
+    __real_ResetTasks();
+    if (sHeal == 1)
+        sHeal = 0;
+}
+
+static int HealDesired(int want)
+{
+    if (sHeal)
+    {
+        u32 elapsed = (u32)CtrPlatform_Milliseconds() - sHealTime;
+        if ((gMain[0x439] & 2) || InEvolution() ||
+            *(u32 *)(gMain + 4) != sHealCallback ||
+            elapsed >= (sHeal == 2 ? 800u : 20000u))
+            sHeal = 0;
+        else
+            return sHeal == 1 ? 12 : 13;
+    }
+    return want;
+}
+
 /* Returns 1 if an alert pattern is currently shown. */
 int CtrLedAlert_Tick(int catchBusy, int mcuOk)
 {
@@ -324,6 +402,7 @@ int CtrLedAlert_Tick(int catchBusy, int mcuOk)
     want = CtrLedAlert_Desired(0);
     if (want < 0)
         return 0;
+    want = HealDesired(want);
     {
         int current = sShown;
         if (current >= 9 && current <= 11)
